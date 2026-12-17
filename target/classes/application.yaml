@@ -8,7 +8,7 @@ server:
     context-path: /demo
 
 open-api-client:
-  key: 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
+  key: ${OPENAI_API_KEY}
   model: gpt-6-luna
   url: https://api.openai.com/v1/responses
   timeout: 120
