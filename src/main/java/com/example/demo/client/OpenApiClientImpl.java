@@ -4,10 +4,11 @@ import com.example.demo.config.OpenAIConfig;
 import com.example.demo.config.PaymentInvestigationConfig;
 import com.example.demo.dto.PaymentRequest;
 import com.example.demo.dto.PaymentResponse;
-import org.springframework.context.annotation.Configuration;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+
 
 import java.io.IOException;
 import java.net.URI;
@@ -105,7 +106,7 @@ public class OpenApiClientImpl implements OpenApiClient {
     }
 
     @Override
-    public PaymentResponse requestOpenApiClient(PaymentRequest request) {
+    public PaymentResponse requestOpenApiClient(PaymentRequest request) throws JsonProcessingException {
 
         //getting failureTypes
         PaymentInvestigationConfig.FailureType failureType =configInvestigation.failureTypes().getOrDefault(
@@ -190,7 +191,7 @@ public class OpenApiClientImpl implements OpenApiClient {
     }
 
     PaymentResponse extractResponse(
-            String responseBody) {
+            String responseBody) throws JsonProcessingException {
 
         JsonNode root = MAPPER.readTree(responseBody);
 

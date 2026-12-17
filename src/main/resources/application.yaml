@@ -2,6 +2,14 @@ spring:
   application:
     name: demo
 
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        options:
+          model: ${OPENAI_MODEL}
+          temperature: 1.0
+
 server:
   port: 8080
   servlet:
@@ -9,12 +17,23 @@ server:
 
 open-api-client:
   key: ${OPENAI_API_KEY}
-  model: gpt-6-luna
+  model: ${OPENAI_MODEL}
   url: https://api.openai.com/v1/responses
   timeout: 120
 
+app:
+  ai:
+    provider: spring-ai
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,mappings
+
 payment-investigation:
   failure-types:
+
     INSUFFICIENT_FUNDS:
       recommended-actions:
         - Verify available account balance
