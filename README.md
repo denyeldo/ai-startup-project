@@ -1,177 +1,112 @@
-# AI-Powered Banking Payment Investigation Service
+# GenAI Banking Payment Investigation Microservice
 
-![Java](https://img.shields.io/badge/Java-21-orange) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen) ![Maven](https://img.shields.io/badge/Build-Maven-blue) ![Status](https://img.shields.io/badge/Status-Proof%20of%20Concept-yellow)
+A personal portfolio project demonstrating how generative AI can augment payment investigation workflows using Java, Spring Boot and Spring AI. The service analyses synthetic failed payment records, explains reported errors and identifies investigation steps and missing information. It is an educational prototype, not a production banking system.
 
-## Overview
+## Features
 
-A Spring Boot microservice that uses generative AI to assist with failed banking payment investigations. It combines the OpenAI Responses API with configuration-driven investigation rules to produce concise, structured payment analysis.
+- Direct OpenAI Responses API integration using Java HTTP Client.
+- Spring AI ChatClient integration with synchronous DTO conversion and reactive streaming using Project Reactor.
+- JSON Schema-based structured output in the direct API implementation; DTO-based output conversion in Spring AI.
+- Configuration-driven investigation rules for insufficient funds and FX booking timeouts.
+- Prompt guardrails to distinguish facts from possible causes, avoid invented account details and discourage unverified retries.
+- Environment-based API credentials and Spring Boot Actuator health and mapping endpoints.
 
-The objective is to demonstrate how LLMs can be integrated into enterprise banking applications while retaining deterministic control over approved investigation actions. This is a learning project and proof of concept intended for synthetic transaction data, not a production payment system.
+## Technology stack
 
-## Key Features
-
-- REST API for analysing failed payment transactions.
-- AI-generated transaction summaries and plain-language failure explanations.
-- Configuration-driven recommended actions and required investigation information.
-- Strict JSON Schema requested through OpenAI Structured Outputs.
-- Typed request and response DTOs using Java records.
-- Type-safe YAML configuration using `@ConfigurationProperties`.
-- Constructor dependency injection and an interface-based OpenAI client.
-- Java HTTP client with connection and request timeouts, HTTP status checks and response completion checks.
-- Manual investigation fallback for unrecognised failure codes.
-- Prompt instructions to avoid inventing customer details, balances or transaction history, and to avoid unverified retries.
+| Component | Technology |
+|---|---|
+| Language | Java 21 |
+| Framework | Spring Boot 3.5.8 |
+| AI framework | Spring AI 1.1.0 |
+| LLM integration | OpenAI Responses API and Chat Completions API |
+| HTTP | Java HTTP Client, Spring MVC |
+| Streaming | Reactor Flux, Server-Sent Events (SSE) |
+| JSON | Jackson 2 |
+| Build | Maven |
+| Monitoring | Spring Boot Actuator |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[REST Client / Postman] --> B[PaymentController]
-    B --> C[OpenApiClient interface]
-    C --> D[OpenApiClientImpl]
-    E[PaymentInvestigationConfig] --> D
-    F[OpenAIConfig] --> D
-    G[application.yaml] --> E
-    G --> F
-    D -->|Transaction JSON + instructions + schema| H[OpenAI Responses API]
-    H -->|Structured output| D
-    D --> I[Deserialize PaymentResponse]
-    E --> J[Apply configured investigation lists]
-    I --> J
-    J --> B
-    B --> K[JSON response]
+    A[REST client] --> B[PaymentController]
+    A --> C[AiChatController]
+    B --> D[Direct HTTP integration]
+    D --> E[OpenAI Responses API]
+    C --> F[Spring AI ChatClient]
+    F --> G[OpenAI Chat Completions API]
+    H[Configured investigation rules] -.-> D
+    E --> I[Structured analysis]
+    G --> J[PaymentAnalysis DTO or SSE stream]
 ```
 
-### Design principles
+The two integration paths demonstrate direct API integration and framework-based abstraction. Consolidating them behind a common provider interface and shared business validation is a planned improvement.
 
-| Pattern or principle | Application |
-|---|---|
-| Adapter pattern | `OpenApiClient` isolates the controller from provider-specific HTTP integration. |
-| Configuration-driven design | Failure codes and investigation rules are maintained in YAML. |
-| Dependency injection | Configuration and client dependencies are supplied through constructors. |
-| Contract-driven integration | A strict JSON Schema defines the expected AI output. |
-| Hybrid AI and deterministic rules | The model generates explanations; Java replaces the investigation lists with configured values. |
-| Separation of concerns | REST endpoints, configuration, DTOs and external API integration have separate packages. |
+## Getting started
 
-### Request flow
+Prerequisites: JDK 21, Maven, Git and an OpenAI API key with access to a compatible model.
 
-1. The REST controller accepts a `PaymentRequest`.
-2. The client looks up the error code in `PaymentInvestigationConfig`, using a manual-investigation fallback when no rule matches.
-3. The client builds an OpenAI Responses API request containing the transaction, system instructions and JSON Schema.
-4. The response is checked for a successful HTTP status and completed model execution.
-5. The generated `output_text` is deserialized into `PaymentResponse` using Jackson.
-6. Java creates a new response with the configured recommended actions and required information.
-7. The controller returns the resulting JSON response.
-
-The configured investigation lists are currently applied after the AI call; they are not included in the actual model input. The current implementation maps required information directly to `missingInformation`, rather than checking which fields are genuinely missing.
-
-## Technology Stack
-
-| Technology | Purpose |
-|---|---|
-| Java 21 | Records, text blocks and HTTP client |
-| Spring Boot 4.2.0 | Application framework |
-| Spring MVC | REST API |
-| OpenAI Responses API | Generative AI integration |
-| JSON Schema | Structured Outputs contract |
-| Jackson (`tools.jackson`) | JSON serialization and deserialization |
-| YAML | Application configuration and investigation rules |
-| Maven / Maven Wrapper | Build and dependency management |
-| JUnit / Spring Boot Test | Application context smoke test |
-
-## Project Structure
-
-```text
-src/main/
-├── java/com/example/demo/
-│   ├── DemoApplication.java
-│   ├── ServletInitializer.java
-│   ├── client/
-│   │   ├── OpenApiClient.java
-│   │   └── OpenApiClientImpl.java
-│   ├── config/
-│   │   ├── OpenAIConfig.java
-│   │   └── PaymentInvestigationConfig.java
-│   ├── controller/
-│   │   └── PaymentController.java
-│   └── dto/
-│       ├── PaymentRequest.java
-│       └── PaymentResponse.java
-└── resources/
-    └── application.yaml
+```bash
+git clone https://github.com/denyeldo/ai-startup-project.git
+cd ai-startup-project
+export OPENAI_API_KEY='your-api-key'
+export OPENAI_MODEL='gpt-5-mini'
+mvn clean package
+mvn spring-boot:run
 ```
 
-## Getting Started
+The model above is an example; select a model available to your account that supports the API and requested output format. In IntelliJ, configure the same environment variables in the run configuration. Never commit real credentials.
 
-### Prerequisites
+### Configuration
 
-- JDK 21
-- Maven or the included Maven Wrapper
-- An OpenAI API project with billing and access to a model supporting Responses API Structured Outputs
-- Postman or curl (optional)
-
-### 1. Configure credentials securely
-
-Before running or publishing the project, replace the literal API key in `src/main/resources/application.yaml` with an environment variable reference. Preserve the existing investigation rules when editing the file.
+Merge the following settings into `src/main/resources/application.yml`, retaining the existing investigation rules:
 
 ```yaml
 spring:
   application:
     name: demo
-
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        options:
+          model: ${OPENAI_MODEL}
+          temperature: 1.0
 server:
   port: 8080
   servlet:
     context-path: /demo
-
 open-api-client:
   key: ${OPENAI_API_KEY}
   model: ${OPENAI_MODEL}
   url: https://api.openai.com/v1/responses
   timeout: 120
+app:
+  ai:
+    provider: spring-ai
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,mappings
 ```
 
-Set environment variables in your terminal or IntelliJ run configuration:
+Some models reject non-default temperature values. The value `1.0` addresses the observed HTTP 400 error caused by Spring AI's default `0.7`. Provider selection through a shared strategy is planned; the property alone does not establish that routing is implemented.
 
-```bash
-export OPENAI_API_KEY='your-new-api-key'
-export OPENAI_MODEL='your-supported-model-id'
-```
+## REST APIs
 
-The archived configuration uses `gpt-6-luna`; verify the actual model ID and access in your API project before running. The timeout property is bound but the current HTTP request uses a hardcoded 120-second timeout.
+Base URL: `http://localhost:8080/demo`
 
-### 2. Build and run
+| Method | Path (relative to base URL) | Purpose |
+|---|---|---|
+| POST | `/api/v1/payments/analyse` | Direct payment investigation |
+| POST | `/ai/analyse` | Spring AI DTO-based analysis |
+| POST | `/ai/stream` | Spring AI SSE streaming |
+| GET | `/actuator/health` | Health check |
+| GET | `/actuator/info` | Application information |
+| GET | `/actuator/mappings` | Registered request mappings |
 
-```bash
-./mvnw clean package
-./mvnw spring-boot:run
-```
-
-On Windows, use `mvnw.cmd` instead of `./mvnw`.
-
-The application is configured for port `8080` with context path `/demo`. Check the startup log to confirm that the configuration has been applied.
-
-## REST API
-
-### Analyse a failed payment
-
-```http
-POST /demo/api/v1/payments/analyse
-Content-Type: application/json
-```
-
-Example request:
-
-```json
-{
-  "transactionId": "TXN12345",
-  "amount": 5000,
-  "currency": "SGD",
-  "status": "FAILED",
-  "errorCode": "INSUFFICIENT_FUNDS"
-}
-```
-
-Example invocation:
+### 1. Direct payment investigation
 
 ```bash
 curl -X POST http://localhost:8080/demo/api/v1/payments/analyse \
@@ -179,95 +114,79 @@ curl -X POST http://localhost:8080/demo/api/v1/payments/analyse \
   -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
 ```
 
-Illustrative successful response (`200 OK`, assuming the configuration lookup succeeds):
+### 2. Spring AI structured analysis
+
+```bash
+curl -X POST http://localhost:8080/demo/ai/analyse \
+  -H 'Content-Type: application/json' \
+  -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
+```
+
+Illustrative response (actual wording and DTO fields depend on the implementation):
 
 ```json
 {
   "transactionId": "TXN12345",
-  "summary": "Payment of SGD 5000 failed",
-  "failureReason": "Insufficient available funds",
+  "summary": "A payment of SGD 5000 failed with INSUFFICIENT_FUNDS.",
+  "failureReason": "The reported error indicates insufficient available funds.",
   "recommendedActions": [
     "Verify available account balance",
     "Check existing earmarked amounts",
     "Verify applicable transaction fees"
   ],
-  "missingInformation": [
-    "availableBalance",
-    "earmarkedAmount",
-    "transactionFees"
-  ]
+  "missingInformation": ["availableBalance", "earmarkedAmount", "transactionFees"]
 }
 ```
 
-The summary and explanation may vary between AI calls. The investigation lists are taken from the configured rule when the key matches.
-
-## Configuration-Driven Investigation Rules
-
-Investigation rules are stored in `application.yaml` and bound to a `Map<String, FailureType>`. Use quoted bracket notation for map keys to preserve underscores and exact error codes during Spring Boot binding.
-
-```yaml
-payment-investigation:
-  failure-types:
-    "[INSUFFICIENT_FUNDS]":
-      recommended-actions:
-        - Verify available account balance
-        - Check existing earmarked amounts
-        - Verify applicable transaction fees
-      required-information:
-        - availableBalance
-        - earmarkedAmount
-        - transactionFees
-    "[FX_BOOKING_TIMEOUT]":
-      recommended-actions:
-        - Verify FX booking status
-        - Check downstream response
-        - Confirm booking status before retry
-      required-information:
-        - fxQuoteId
-        - fxBookingReference
-        - fxBookingStatus
-```
-
-New failure types can be added without modifying Java business logic. Restart the application after configuration changes. Unknown codes return the configured-in-code fallback `Manual investigation required` and an empty required-information list, provided the AI call succeeds.
-
-## AI Integration and Guardrails
-
-The OpenAI client submits the transaction as JSON, separate system instructions, and a strict JSON Schema named `payment_investigation`. All five response fields are required and additional properties are disallowed. The request also sets `store: false` and `max_output_tokens: 2000`.
-
-Prompt instructions distinguish supplied facts from possible causes, prohibit invented account details, and discourage retrying without verification. These instructions reduce risk but do not guarantee factual accuracy. The application does not execute payments, query real balances or initiate retries.
-
-## Testing
+### 3. Spring AI streaming
 
 ```bash
-./mvnw test
+curl -N -X POST http://localhost:8080/demo/ai/stream \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: text/event-stream' \
+  -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
 ```
 
-The repository contains a Spring Boot context-loading test and a standalone `AiDemo` example under test sources. The latter is not an automated JUnit integration test. Recommended additional tests include rule binding, unknown failure codes, malformed model output, timeout handling, HTTP errors and mocked AI responses.
+The `-N` flag disables curl buffering. Streaming returns incremental content, not a validated structured DTO.
 
-## Security and Production Considerations
+### 4. Operational checks
 
-- Never commit API keys. Rotate any exposed key and remove secrets from source files, generated artifacts and Git history before publication.
-- Use synthetic or appropriately anonymised payment data; do not send confidential banking or customer data to an external model without approval.
-- `store: false` is not a guarantee of zero provider-side retention.
-- Do not log credentials, full configuration objects or sensitive upstream response bodies.
-- Validate AI-generated content before relying on it for operational decisions.
+```bash
+curl http://localhost:8080/demo/actuator/health
+curl http://localhost:8080/demo/actuator/info
+curl -s http://localhost:8080/demo/actuator/mappings | jq -r '.contexts[].mappings.dispatcherServlets[][] | select(.handler | contains("com.example.demo")) | .predicate'
+```
+
+## Investigation rules
+
+| Error code | Investigation steps | Required information |
+|---|---|---|
+| INSUFFICIENT_FUNDS | Verify balance, earmarks and fees | availableBalance, earmarkedAmount, transactionFees |
+| FX_BOOKING_TIMEOUT | Verify booking status and downstream response before retry | fxQuoteId, fxBookingReference, fxBookingStatus |
+
+Required information is not necessarily missing information. A production implementation should calculate missing fields from actual input and enforce approved actions in deterministic Java logic rather than relying on the LLM.
+
+## Testing and validation
+
+```bash
+mvn clean test
+```
+
+Manual acceptance scenarios: insufficient funds, FX booking timeout, unknown error code, malformed input, upstream timeout, structured output validation, transaction ID consistency and streaming completion. Endpoint registration has been confirmed in local logs; successful execution after the temperature correction still needs verification. Automated coverage is not asserted here.
+
+## Security and responsible AI
+
+Use synthetic data only. Do not send real customer, account or payment information to an external model. Keep credentials outside source control, revoke previously exposed keys, restrict Actuator access and avoid logging secrets. AI recommendations are advisory and must not initiate payments or retries without deterministic checks and appropriate authorisation.
 
 ## Roadmap
 
-The following are proposed enhancements, not implemented capabilities:
-
-- Separate payment analysis service and prompt builder from the provider adapter.
-- Request validation and global exception handling with standardised error responses.
-- Configurable request timeout and Resilience4j circuit breaker, bounded retry and fault tolerance.
-- Deterministic missing-information detection and transaction ID validation.
-- Unit and integration tests with mocked OpenAI responses.
-- Audit events, metrics, correlation IDs and observability.
-- Retrieval-augmented generation (RAG) using approved investigation runbooks.
-- Tool calling for authorised, read-only payment status lookups.
-- Docker, CI/CD and secure cloud deployment.
+- Shared AI provider interface and configuration-driven strategy selection.
+- Native structured output and business-level validation for Spring AI.
+- Advisors, correlation IDs, token usage monitoring and resilience.
+- RAG with embeddings and PostgreSQL/pgvector.
+- Tool calling, MCP and agentic investigation workflows with human approval.
+- Automated tests, Docker deployment and CI/CD.
 
 ## Author
 
-Eldo Deny
-
-Enterprise Java, Spring Boot, distributed systems and applied generative AI learning project.
+Deny Eldo — [GitHub](https://github.com/denyeldo)
