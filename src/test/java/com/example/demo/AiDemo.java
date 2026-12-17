@@ -138,7 +138,7 @@ public class AiDemo {
         }
     }
 
-    private static void analysePayment(
+    private static String analysePayment(
             String apiKey,
             String model,
             String paymentRecord
@@ -200,6 +200,8 @@ public class AiDemo {
                 MAPPER.writerWithDefaultPrettyPrinter()
                         .writeValueAsString(result)
         );
+        return MAPPER.writerWithDefaultPrettyPrinter()
+                .writeValueAsString(result);
     }
 
 

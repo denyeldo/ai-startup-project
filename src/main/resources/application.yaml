@@ -1,3 +1,36 @@
 spring:
   application:
     name: demo
+
+server:
+  port: 8080
+  servlet:
+    context-path: /demo
+
+open-api-client:
+  key: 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
+  model: gpt-6-luna
+  url: https://api.openai.com/v1/responses
+  timeout: 120
+
+payment-investigation:
+  failure-types:
+    INSUFFICIENT_FUNDS:
+      recommended-actions:
+        - Verify available account balance
+        - Check existing earmarked amounts
+        - Verify applicable transaction fees
+      required-information:
+        - availableBalance
+        - earmarkedAmount
+        - transactionFees
+
+    FX_BOOKING_TIMEOUT:
+      recommended-actions:
+        - Verify FX booking status
+        - Check downstream response
+        - Confirm booking status before retry
+      required-information:
+        - fxQuoteId
+        - fxBookingReference
+        - fxBookingStatus
