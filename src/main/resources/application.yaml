@@ -1,35 +1,46 @@
+
 spring:
   application:
     name: demo
 
   ai:
+    model:
+      chat: none
+
+    chat:
+      client:
+        enabled: false
+
     openai:
       api-key: ${OPENAI_API_KEY}
+      base-url: https://api.openai.com
       chat:
         options:
-          model: ${OPENAI_MODEL}
+          model: ${OPENAI_MODEL:gpt-5-mini}
           temperature: 1.0
+          stream-usage: true
+
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${OLLAMA_MODEL:llama3.2:3b}
+          temperature: 0.2
 
 server:
   port: 8080
   servlet:
     context-path: /demo
 
-open-api-client:
-  key: ${OPENAI_API_KEY}
-  model: ${OPENAI_MODEL}
-  url: https://api.openai.com/v1/responses
-  timeout: 120
-
 app:
   ai:
-    provider: spring-ai
+    default-provider: OLLAMA
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,mappings
+open-api-client:
+  key: ${OPENAI_API_KEY}
+  model: ${OPENAI_MODEL:gpt-5-mini}
+  url: https://api.openai.com/v1/responses
+  timeout: 120
 
 payment-investigation:
   failure-types:
@@ -54,6 +65,15 @@ payment-investigation:
         - fxBookingReference
         - fxBookingStatus
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,mappings
+
 logging:
   level:
-    org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor: DEBUG
+    root: INFO
+    com.example.demo: INFO
+    com.example.demo.advisor.AiObservabilityAdvisor: INFO
+    org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor: OFF

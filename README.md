@@ -1,276 +1,281 @@
 # GenAI Banking Payment Investigation Microservice
 
-A Java-based GenAI backend portfolio project demonstrating how large language models can support banking payment investigations through structured responses, configuration-driven investigation rules, reactive streaming, custom AI observability and multi-turn conversation memory.
+A Java and Spring AI portfolio project exploring how generative AI can support banking payment investigations. The service explains synthetic payment failures through cloud and local LLMs, supports runtime provider selection, and demonstrates conversational memory and inference observability.
 
-This is an educational prototype for synthetic payment data, not a production banking system. It does not execute financial transactions.
+> Personal learning project using synthetic data. Not a production banking system; no payment execution or automated financial decisions.
 
-## Features
+## Key capabilities
 
-- Direct OpenAI Responses API integration using Java HttpClient and Jackson.
-- Strict JSON Schema response format for direct API calls.
-- Configuration-driven recommended investigation actions and required information, with a manual-investigation fallback for unknown error codes.
-- Spring AI ChatClient integration with typed Java record responses.
-- Server-Sent Events (SSE) streaming using Reactor Flux.
-- Custom synchronous and streaming Advisors for invocation latency, correlation IDs, token usage and termination logging.
-- Multi-turn conversations using MessageChatMemoryAdvisor and conversation IDs.
-- Bounded in-memory conversation history of 10 messages.
-- Spring Boot Actuator health, information and endpoint discovery.
-- Environment-variable-based API credentials and model configuration.
+- **Multi-provider LLM integration:** OpenAI GPT-5-mini and local Llama 3.2 via Ollama.
+- **Dynamic model routing:** select a provider per request without restarting the application, using Strategy and Factory-style registry patterns.
+- **Structured responses:** Spring AI DTO conversion and a separate direct OpenAI Responses API integration with strict JSON Schema.
+- **Reactive streaming:** incremental responses using Reactor Flux and Server-Sent Events (SSE).
+- **Conversation memory:** Ollama-backed conversational endpoint with a ten-message in-memory window.
+- **AI observability:** custom synchronous and streaming Advisors for correlation IDs, latency, status and available token usage.
+- **Configuration-driven investigation:** predefined actions and required information for payment failure codes on the direct API path.
 
 ## Technology stack
 
-| Technology | Version / purpose |
+| Layer | Technology |
 |---|---|
-| Java | 21 |
-| Spring Boot | 3.5.8 |
-| Spring AI | 1.1.0 |
-| Maven | Build and dependency management |
-| Spring MVC | REST endpoints |
-| Project Reactor | Reactive response streaming |
-| OpenAI | Responses API and Spring AI chat integration |
-| Jackson | JSON serialization and deserialization |
-| SLF4J | Application logging |
-| Spring Boot Actuator | Operational endpoints |
-| Chat Memory | In-memory repository; JDBC starter included for future persistence |
+| Language | Java 21 |
+| Application | Spring Boot 3.5.8, Spring MVC |
+| AI framework | Spring AI 1.1.0 |
+| Cloud inference | OpenAI Chat Completions and Responses APIs |
+| Local inference | Ollama, llama3.2:3b |
+| Streaming | Project Reactor, SSE |
+| Conversation memory | MessageWindowChatMemory, InMemoryChatMemoryRepository |
+| Serialization | Jackson 2 |
+| Build | Maven |
+| Observability | Custom AI Advisor, SLF4J, Spring Boot Actuator |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    U[Operations user / API client] --> P[PaymentController]
-    U --> A[AiChatController]
-    U --> C[PaymentChatController]
+    R[REST client] --> C[AiChatController]
+    C --> S[AiChatClient service]
+    S --> F[AiProviderFactory]
+    F --> O[OpenAiProviderStrategy]
+    F --> L[OllamaProviderStrategy]
+    O --> OC[OpenAI ChatClient]
+    L --> LC[Ollama ChatClient]
+    OC --> OM[OpenAiChatModel]
+    LC --> LM[OllamaChatModel]
+    OM --> CLOUD[OpenAI API]
+    LM --> LOCAL[Local Ollama server]
+    R --> M[PaymentChatController]
+    M --> MS[PaymentChatService]
+    MS --> MC[Ollama conversation ChatClient]
+    MC --> LM
+    MEM[In-memory chat history] <--> MC
+    ADV[AiObservabilityAdvisor] -.-> OC
+    ADV -.-> LC
+    R --> P[PaymentController]
     P --> D[OpenApiClientImpl]
-    R[Configuration-driven failure rules] --> D
-    D --> O[OpenAI Responses API]
-    A --> S[AiChatClient]
-    C --> T[PaymentChatService]
-    S --> L[SimpleLoggerAdvisor and AiObservabilityAdvisor]
-    T --> M[AiObservabilityAdvisor and MessageChatMemoryAdvisor]
-    M <--> W[MessageWindowChatMemory]
-    W <--> I[InMemoryChatMemoryRepository]
-    L --> H[Spring AI ChatModel]
-    M --> H
-    H --> E[OpenAI Chat API]
+    RULES[YAML investigation rules] --> D
+    D --> RESP[OpenAI Responses API]
 ```
 
-The direct HTTP and Spring AI implementations are exposed through separate controllers. A shared provider strategy and configuration-based routing are future improvements; the existing `app.ai.provider` property does not currently switch implementations.
+### Design decisions
+
+| Pattern | Implementation |
+|---|---|
+| Strategy | `AiProviderStrategy` and provider-specific implementations |
+| Factory-style registry | `AiProviderFactory` selects existing Spring-managed strategies from an immutable map |
+| Dependency injection | Constructor injection and named `ChatClient` beans with `@Qualifier` |
+| Provider abstraction | Spring AI `ChatModel` and `ChatClient` |
+| Advisor chain | Cross-cutting AI observability and conversational memory |
+
+Provider selection is request-local; no mutable singleton field stores the active provider. Both models are configured explicitly at startup. The original direct Responses API endpoint remains independent of the Spring AI router.
 
 ## Project structure
 
 ```text
 src/main/java/com/example/demo/
-├── advisor/
-│   └── AiObservabilityAdvisor.java
-├── client/
-│   ├── OpenApiClient.java
-│   └── OpenApiClientImpl.java
-├── config/
-│   ├── ChatMemoryConfig.java
-│   ├── OpenAIConfig.java
-│   └── PaymentInvestigationConfig.java
-├── controller/
-│   ├── AiChatController.java
-│   ├── PaymentController.java
-│   └── PaymentChatController.java
-├── dto/
-│   ├── ChatRequest.java
-│   ├── ChatResult.java
-│   ├── PaymentAnalysis.java
-│   ├── PaymentRequest.java
-│   └── PaymentResponse.java
-└── service/
-    ├── AiChatClient.java
-    └── PaymentChatService.java
+├── advisor/       # AiObservabilityAdvisor
+├── client/        # Direct OpenAI HTTP integration
+├── config/        # AI clients, chat memory, investigation rules
+├── controller/    # Analysis, streaming and conversation APIs
+├── dto/           # Request and response records
+├── enums/         # AiProvider
+├── factory/       # AiProviderFactory
+├── service/       # Routing and conversational services
+└── stratergy/     # Provider strategy implementations
 src/main/resources/application.yaml
-pom.xml
 ```
+
+The `stratergy` spelling reflects the current source package; renaming it to `strategy` is a minor cleanup opportunity.
 
 ## Getting started
 
-Prerequisites: JDK 21, Maven and an OpenAI API key with access to a compatible model.
+Prerequisites: JDK 21, Maven, Git, Ollama and a valid OpenAI API key. The current application initializes both providers, so a key is required even when selecting Ollama for a request.
 
 ```bash
 git clone https://github.com/denyeldo/ai-startup-project.git
 cd ai-startup-project
-export OPENAI_API_KEY='<your-api-key>'
-export OPENAI_MODEL='gpt-5-mini'
-mvn clean spring-boot:run
 ```
 
-The model is an example; use a model available to your account that supports the required APIs and options. The application uses port 8080 and context path `/demo`.
+### 1. Start local inference
 
-**Current dependency caveat:** The POM includes the JDBC Chat Memory starter, but no datasource or database driver is configured. If startup fails with datasource auto-configuration errors, remove that starter until persistent memory is implemented. The current ChatMemoryConfig explicitly uses an in-memory repository.
+The source configuration defaults to port **11434**. To reproduce the custom port used in local training, start Ollama on **11435**:
 
-### Configuration
-
-Relevant settings in `application.yaml`:
-
-```yaml
-spring:
-  ai:
-    openai:
-      api-key: ${OPENAI_API_KEY}
-      chat:
-        options:
-          model: ${OPENAI_MODEL}
-          temperature: 1.0
-server:
-  port: 8080
-  servlet:
-    context-path: /demo
-open-api-client:
-  key: ${OPENAI_API_KEY}
-  model: ${OPENAI_MODEL}
-  url: https://api.openai.com/v1/responses
-  timeout: 120
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,mappings
+```bash
+OLLAMA_HOST=127.0.0.1:11435 ollama serve
 ```
 
-The direct HTTP client currently uses a hardcoded 120-second request timeout and a 10-second connection timeout. Wiring the configured timeout into the client is a future improvement.
+In another terminal:
 
-## REST APIs
+```bash
+export OLLAMA_HOST=127.0.0.1:11435
+ollama pull llama3.2:3b
+curl http://localhost:11435/api/tags
+```
+
+### 2. Configure and run Spring Boot
+
+Set `OPENAI_API_KEY` securely in your environment or IntelliJ run configuration; never commit it. On macOS zsh, you can enter it without displaying it:
+
+```bash
+read -s 'OPENAI_API_KEY?OpenAI API key: '
+export OPENAI_API_KEY
+printf '\n'
+export OPENAI_MODEL=gpt-5-mini
+export OLLAMA_BASE_URL=http://localhost:11435
+export OLLAMA_MODEL=llama3.2:3b
+mvn clean compile
+mvn spring-boot:run
+```
+
+| Environment variable | Default / requirement |
+|---|---|
+| `OPENAI_API_KEY` | Required |
+| `OPENAI_MODEL` | `gpt-5-mini` |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` |
+| `OLLAMA_MODEL` | `llama3.2:3b` |
+
+Select models supported by your installation and account. The YAML disables automatic chat model and ChatClient builder creation (`spring.ai.model.chat: none`, `spring.ai.chat.client.enabled: false`) because `AiClientConfig` constructs both explicitly. OpenAI temperature is 1.0 and Ollama temperature is 0.2. `app.ai.default-provider` defaults to `OLLAMA`.
+
+## REST API
 
 Base URL: `http://localhost:8080/demo`
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Provider / response |
 |---|---|---|
-| POST | `/api/v1/payments/analyse` | Direct Responses API with strict schema and rule-based actions |
-| POST | `/ai/analyse` | Spring AI typed payment analysis |
-| POST | `/ai/stream` | Spring AI text streaming over SSE |
-| POST | `/ai/chat` | Multi-turn payment investigation |
-| GET | `/actuator/health` | Application health |
+| POST | `/ai/analyse` | Dynamic / PaymentAnalysis JSON |
+| POST | `/ai/stream` | Dynamic / SSE |
+| POST | `/ai/chat` | Ollama / conversational JSON |
+| POST | `/api/v1/payments/analyse` | Direct OpenAI / PaymentResponse JSON |
+| GET | `/actuator/health` | Health |
 | GET | `/actuator/info` | Application information |
-| GET | `/actuator/mappings` | Registered endpoint mappings |
+| GET | `/actuator/mappings` | Registered endpoints |
 
-### 1. Direct payment analysis
+### Dynamic provider selection
+
+`X-AI-Provider: OPENAI` or `X-AI-Provider: OLLAMA` selects the strategy for analysis and streaming. Omitting the header uses the configured default. An invalid enum value is expected to produce HTTP 400.
 
 ```bash
-curl -X POST http://localhost:8080/demo/api/v1/payments/analyse \
-  -H 'Content-Type: application/json' \
-  -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
+PAYMENT='{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
+
+for provider in OLLAMA OPENAI; do
+  curl -i -X POST http://localhost:8080/demo/ai/analyse \
+    -H 'Content-Type: application/json' \
+    -H "X-AI-Provider: $provider" \
+    -d "$PAYMENT"
+done
 ```
 
-Illustrative response:
+Illustrative response (actual wording varies):
 
 ```json
 {
   "transactionId": "TXN12345",
-  "summary": "Payment of SGD 5000 failed.",
-  "failureReason": "Insufficient funds.",
-  "recommendedActions": [
-    "Verify available account balance",
-    "Check existing earmarked amounts",
-    "Verify applicable transaction fees"
-  ],
-  "missingInformation": ["availableBalance", "earmarkedAmount", "transactionFees"]
+  "summary": "The SGD 5000 payment failed with INSUFFICIENT_FUNDS.",
+  "failureReason": "The reported error indicates insufficient funds."
 }
 ```
 
-The direct client replaces model-generated actions and missing-information fields with configured actions and required fields. The latter are not yet dynamically checked against available data.
-
-### 2. Spring AI structured analysis
-
-```bash
-curl -X POST http://localhost:8080/demo/ai/analyse \
-  -H 'Content-Type: application/json' \
-  -d '{"transactionId":"TXN12346","amount":10000,"currency":"SGD","status":"FAILED","errorCode":"FX_BOOKING_TIMEOUT"}'
-```
-
-Response fields: `transactionId`, `summary`, `failureReason`. This endpoint uses `.entity(PaymentAnalysis.class)` for DTO conversion, not explicitly configured native JSON Schema enforcement.
-
-### 3. Reactive streaming
+### Streaming
 
 ```bash
 curl -N -X POST http://localhost:8080/demo/ai/stream \
   -H 'Content-Type: application/json' \
   -H 'Accept: text/event-stream' \
-  -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
+  -H 'X-AI-Provider: OLLAMA' \
+  -d "$PAYMENT"
 ```
 
-The response uses `text/event-stream` and emits text fragments as they become available.
+Change the header to `OPENAI` to test cloud streaming. SSE fragments are not necessarily individual tokens or a validated JSON DTO.
 
-### 4. Multi-turn conversation
-
-Start a conversation:
+### Conversational memory
 
 ```bash
 curl -X POST http://localhost:8080/demo/ai/chat \
   -H 'Content-Type: application/json' \
   -d '{"conversationId":"investigation-001","message":"Transaction TXN12345 for SGD 5000 failed with INSUFFICIENT_FUNDS."}'
-```
 
-Ask a follow-up using the same ID:
-
-```bash
 curl -X POST http://localhost:8080/demo/ai/chat \
   -H 'Content-Type: application/json' \
-  -d '{"conversationId":"investigation-001","message":"What was the amount and why did it fail?"}'
+  -d '{"conversationId":"investigation-001","message":"What was the transaction amount?"}'
 ```
 
-Use a different conversation ID to test isolation. Omitting the ID generates a UUID, returned alongside the response. Memory is local to the JVM and is lost on restart. Conversation ownership authorization is not yet implemented.
+The endpoint returns `conversationId` and `response`. Reuse the ID for follow-up questions; omit it to generate a new ID. Memory is process-local, bounded to ten messages, and lost on restart. A conversation ID is not authorization.
 
-## Configuration-driven investigation rules
+### Direct OpenAI Responses API
 
-| Failure code | Recommended checks | Required information |
+```bash
+curl -X POST http://localhost:8080/demo/api/v1/payments/analyse \
+  -H 'Content-Type: application/json' \
+  -d "$PAYMENT"
+```
+
+This path requests strict JSON Schema with five fields: `transactionId`, `summary`, `failureReason`, `recommendedActions`, `missingInformation`. Java replaces the action and information lists using configured rules. The Spring AI analysis path currently returns only the first three fields.
+
+## Investigation rules
+
+| Error code | Recommended checks | Required information |
 |---|---|---|
-| INSUFFICIENT_FUNDS | Available balance, earmarks, fees | availableBalance, earmarkedAmount, transactionFees |
-| FX_BOOKING_TIMEOUT | Booking status, downstream response, verification before retry | fxQuoteId, fxBookingReference, fxBookingStatus |
-| Unknown | Manual investigation | None configured |
+| INSUFFICIENT_FUNDS | Balance, earmarks, fees | availableBalance, earmarkedAmount, transactionFees |
+| FX_BOOKING_TIMEOUT | FX status, downstream response, verify before retry | fxQuoteId, fxBookingReference, fxBookingStatus |
 
-The LLM provides the summary and explanation, while the direct API path supplies deterministic investigation recommendations from YAML. An FX timeout does not establish whether the downstream booking succeeded or failed.
+Unknown errors use a manual-investigation fallback on the direct path. Required fields are currently returned as missing information without checking actual field presence. Shared deterministic validation and missing-field calculation remain future work.
 
-## AI observability
+## Observability and local measurements
 
-`AiObservabilityAdvisor` implements both `CallAdvisor` and `StreamAdvisor`.
+The custom Advisor records correlation ID, execution mode, elapsed time, status and available input/output/total token usage. The routing service logs the selected provider. Model-call success does not guarantee successful DTO conversion or business validation.
 
-- Generates an invocation-specific UUID and measures elapsed time with `System.nanoTime()`.
-- Logs synchronous success/failure and streaming terminal signals using `doFinally()`.
-- Uses `Flux.defer()` and per-subscription state for streaming.
-- Captures available token usage metadata rather than summing all chunks.
-- Logs metadata without intentionally including full prompts or responses.
+Earlier local Ollama integration tests (before the dynamic-routing refactor) recorded:
 
-Streaming token usage is not explicitly enabled in the current YAML. Enable `spring.ai.openai.chat.options.stream-usage: true` if supported and verify the resulting metadata. Invocation IDs are not yet propagated distributed trace IDs. Advisor success does not establish successful downstream DTO conversion or business validation.
+| Metric | Request 1 | Request 2 |
+|---|---:|---:|
+| Input tokens | 292 | 98 |
+| Output tokens | 133 | 103 |
+| Total tokens | 425 | 201 |
+| Advisor latency | 5.802 s | 2.546 s |
+| Generation throughput | 44.12 tokens/s | 44.19 tokens/s |
+| Ollama HTTP status | 200 | 200 |
 
-## Security and production limitations
+The second request reused 23 prompt-prefix tokens. These are individual local measurements with different prompt lengths, not a comparative benchmark or concurrency test. Earlier OpenAI synchronous and SSE tests also succeeded; the current dual-provider configuration still requires regression testing.
 
-- Use synthetic data only. Never commit API credentials.
-- `SimpleLoggerAdvisor` is registered and DEBUG logging is enabled in the current source. Remove it or disable DEBUG before processing confidential data.
-- Direct client exceptions can include provider response bodies; sanitize these before production logging.
-- Prompt instructions are not security boundaries. Add authentication, authorization, input/output validation and data minimization.
-- Validate returned transaction IDs against the request and independently verify current financial state before recommending retries.
-- Add conversation ownership checks, retention policies and coordination for concurrent requests.
-- Restrict Actuator endpoint exposure outside development.
+## Testing and implementation status
 
-## Implementation status and testing
+```bash
+mvn clean test
+curl http://localhost:8080/demo/actuator/health
+curl http://localhost:8080/demo/actuator/mappings
+```
 
 | Capability | Status |
 |---|---|
-| Direct Responses API and schema | Implemented in source |
-| Spring AI synchronous endpoint | Previously tested with HTTP 200 and JSON response |
-| Spring AI SSE endpoint | Previously tested with HTTP 200 and multiple SSE events |
-| Actuator mappings | Previously tested |
-| Custom observability Advisor | Implemented; runtime verification pending |
-| Multi-turn Chat Memory | Implemented; runtime verification pending |
-| JDBC persistent memory | Dependency only; not configured |
-| Automated integration and security tests | Coverage not established |
+| Direct Responses API and strict schema request | Implemented |
+| Spring AI OpenAI sync and SSE | Verified in earlier local tests |
+| Ollama sync and Advisor token monitoring | Verified before routing refactor |
+| Dual ChatModel / ChatClient configuration | Implemented in current source; runtime verification pending |
+| Strategy registry and per-request routing | Implemented; end-to-end verification pending |
+| In-memory conversation endpoint | Implemented; regression verification pending |
+| Persistent memory, RAG, tools and agents | Planned |
 
-The latest source snapshot has not been rebuilt or executed as part of this review. Previous endpoint tests do not establish that the current snapshot starts successfully.
+Manual regression scenarios: both providers without restart; default and invalid headers; both SSE paths; same/different conversation IDs; model unavailable; malformed input; transaction ID consistency; output quality and missing-field handling. No automated coverage or production load-test results are claimed.
+
+## Security and limitations
+
+- Use synthetic records only; never send real banking data to an unapproved model.
+- Header-based provider selection is a development mechanism, not an authorization policy. Do not automatically fall back from private inference to cloud inference.
+- Keep credentials out of Git; revoke any previously exposed keys. Restrict Actuator and Ollama network access.
+- Prompt instructions and DTO conversion do not guarantee factual accuracy or prevent prompt injection. Validate outputs and business rules independently.
+- Manual model construction does not automatically inherit all auto-configured retry and observation settings. Configure explicit timeouts, resilience and tracing before production use.
+- The direct HTTP implementation currently uses a hardcoded 120-second request timeout despite exposing a YAML timeout property.
+- Conversation memory is not shared across pods and lacks ownership enforcement. Production use requires authenticated isolation, retention controls and concurrency handling.
 
 ## Roadmap
 
-- Verify Advisor logging, streaming usage and cancellation behavior.
-- Verify conversation recall, isolation and restart behavior.
-- Add persistent PostgreSQL conversation memory and concurrency controls.
-- Introduce model provider abstraction, Ollama and local inference.
-- Add embeddings, pgvector and retrieval-augmented generation (RAG).
-- Add approved tool calling, Model Context Protocol (MCP) and agent workflows.
-- Introduce distributed tracing, resilience, evaluation, automated tests and container deployment.
+1. Complete dual-provider regression tests and shared structured-output/business validation.
+2. Embeddings and semantic similarity search; PostgreSQL/pgvector integration.
+3. Retrieval-Augmented Generation (RAG) with banking knowledge documents, citations and evaluation.
+4. Tool calling and Model Context Protocol (MCP) for read-only investigation tools.
+5. Agentic investigation workflows with human approval and deterministic controls.
+6. AWS Bedrock exploration, resilience, cost controls, tracing and containerized deployment.
 
 ## Author
 
-Deny Eldo — personal GenAI backend engineering portfolio project.
+Deny Eldo — Java backend and distributed systems engineering portfolio.
