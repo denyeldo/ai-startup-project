@@ -1,70 +1,113 @@
 # GenAI Banking Payment Investigation Microservice
 
-A personal portfolio project demonstrating how generative AI can augment payment investigation workflows using Java, Spring Boot and Spring AI. The service analyses synthetic failed payment records, explains reported errors and identifies investigation steps and missing information. It is an educational prototype, not a production banking system.
+A Java-based GenAI backend portfolio project demonstrating how large language models can support banking payment investigations through structured responses, configuration-driven investigation rules, reactive streaming, custom AI observability and multi-turn conversation memory.
+
+This is an educational prototype for synthetic payment data, not a production banking system. It does not execute financial transactions.
 
 ## Features
 
-- Direct OpenAI Responses API integration using Java HTTP Client.
-- Spring AI ChatClient integration with synchronous DTO conversion and reactive streaming using Project Reactor.
-- JSON Schema-based structured output in the direct API implementation; DTO-based output conversion in Spring AI.
-- Configuration-driven investigation rules for insufficient funds and FX booking timeouts.
-- Prompt guardrails to distinguish facts from possible causes, avoid invented account details and discourage unverified retries.
-- Environment-based API credentials and Spring Boot Actuator health and mapping endpoints.
+- Direct OpenAI Responses API integration using Java HttpClient and Jackson.
+- Strict JSON Schema response format for direct API calls.
+- Configuration-driven recommended investigation actions and required information, with a manual-investigation fallback for unknown error codes.
+- Spring AI ChatClient integration with typed Java record responses.
+- Server-Sent Events (SSE) streaming using Reactor Flux.
+- Custom synchronous and streaming Advisors for invocation latency, correlation IDs, token usage and termination logging.
+- Multi-turn conversations using MessageChatMemoryAdvisor and conversation IDs.
+- Bounded in-memory conversation history of 10 messages.
+- Spring Boot Actuator health, information and endpoint discovery.
+- Environment-variable-based API credentials and model configuration.
 
 ## Technology stack
 
-| Component | Technology |
+| Technology | Version / purpose |
 |---|---|
-| Language | Java 21 |
-| Framework | Spring Boot 3.5.8 |
-| AI framework | Spring AI 1.1.0 |
-| LLM integration | OpenAI Responses API and Chat Completions API |
-| HTTP | Java HTTP Client, Spring MVC |
-| Streaming | Reactor Flux, Server-Sent Events (SSE) |
-| JSON | Jackson 2 |
-| Build | Maven |
-| Monitoring | Spring Boot Actuator |
+| Java | 21 |
+| Spring Boot | 3.5.8 |
+| Spring AI | 1.1.0 |
+| Maven | Build and dependency management |
+| Spring MVC | REST endpoints |
+| Project Reactor | Reactive response streaming |
+| OpenAI | Responses API and Spring AI chat integration |
+| Jackson | JSON serialization and deserialization |
+| SLF4J | Application logging |
+| Spring Boot Actuator | Operational endpoints |
+| Chat Memory | In-memory repository; JDBC starter included for future persistence |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[REST client] --> B[PaymentController]
-    A --> C[AiChatController]
-    B --> D[Direct HTTP integration]
-    D --> E[OpenAI Responses API]
-    C --> F[Spring AI ChatClient]
-    F --> G[OpenAI Chat Completions API]
-    H[Configured investigation rules] -.-> D
-    E --> I[Structured analysis]
-    G --> J[PaymentAnalysis DTO or SSE stream]
+    U[Operations user / API client] --> P[PaymentController]
+    U --> A[AiChatController]
+    U --> C[PaymentChatController]
+    P --> D[OpenApiClientImpl]
+    R[Configuration-driven failure rules] --> D
+    D --> O[OpenAI Responses API]
+    A --> S[AiChatClient]
+    C --> T[PaymentChatService]
+    S --> L[SimpleLoggerAdvisor and AiObservabilityAdvisor]
+    T --> M[AiObservabilityAdvisor and MessageChatMemoryAdvisor]
+    M <--> W[MessageWindowChatMemory]
+    W <--> I[InMemoryChatMemoryRepository]
+    L --> H[Spring AI ChatModel]
+    M --> H
+    H --> E[OpenAI Chat API]
 ```
 
-The two integration paths demonstrate direct API integration and framework-based abstraction. Consolidating them behind a common provider interface and shared business validation is a planned improvement.
+The direct HTTP and Spring AI implementations are exposed through separate controllers. A shared provider strategy and configuration-based routing are future improvements; the existing `app.ai.provider` property does not currently switch implementations.
+
+## Project structure
+
+```text
+src/main/java/com/example/demo/
+├── advisor/
+│   └── AiObservabilityAdvisor.java
+├── client/
+│   ├── OpenApiClient.java
+│   └── OpenApiClientImpl.java
+├── config/
+│   ├── ChatMemoryConfig.java
+│   ├── OpenAIConfig.java
+│   └── PaymentInvestigationConfig.java
+├── controller/
+│   ├── AiChatController.java
+│   ├── PaymentController.java
+│   └── PaymentChatController.java
+├── dto/
+│   ├── ChatRequest.java
+│   ├── ChatResult.java
+│   ├── PaymentAnalysis.java
+│   ├── PaymentRequest.java
+│   └── PaymentResponse.java
+└── service/
+    ├── AiChatClient.java
+    └── PaymentChatService.java
+src/main/resources/application.yaml
+pom.xml
+```
 
 ## Getting started
 
-Prerequisites: JDK 21, Maven, Git and an OpenAI API key with access to a compatible model.
+Prerequisites: JDK 21, Maven and an OpenAI API key with access to a compatible model.
 
 ```bash
 git clone https://github.com/denyeldo/ai-startup-project.git
 cd ai-startup-project
-export OPENAI_API_KEY='your-api-key'
+export OPENAI_API_KEY='<your-api-key>'
 export OPENAI_MODEL='gpt-5-mini'
-mvn clean package
-mvn spring-boot:run
+mvn clean spring-boot:run
 ```
 
-The model above is an example; select a model available to your account that supports the API and requested output format. In IntelliJ, configure the same environment variables in the run configuration. Never commit real credentials.
+The model is an example; use a model available to your account that supports the required APIs and options. The application uses port 8080 and context path `/demo`.
+
+**Current dependency caveat:** The POM includes the JDBC Chat Memory starter, but no datasource or database driver is configured. If startup fails with datasource auto-configuration errors, remove that starter until persistent memory is implemented. The current ChatMemoryConfig explicitly uses an in-memory repository.
 
 ### Configuration
 
-Merge the following settings into `src/main/resources/application.yml`, retaining the existing investigation rules:
+Relevant settings in `application.yaml`:
 
 ```yaml
 spring:
-  application:
-    name: demo
   ai:
     openai:
       api-key: ${OPENAI_API_KEY}
@@ -72,8 +115,6 @@ spring:
         options:
           model: ${OPENAI_MODEL}
           temperature: 1.0
-          # Enable after integrating the observability Advisor:
-          # stream-usage: true
 server:
   port: 8080
   servlet:
@@ -83,9 +124,6 @@ open-api-client:
   model: ${OPENAI_MODEL}
   url: https://api.openai.com/v1/responses
   timeout: 120
-app:
-  ai:
-    provider: spring-ai
 management:
   endpoints:
     web:
@@ -93,22 +131,23 @@ management:
         include: health,info,mappings
 ```
 
-Some models reject non-default temperature values. The value `1.0` addresses the observed HTTP 400 error caused by Spring AI's default `0.7`. Provider selection through a shared strategy is planned; the property alone does not establish that routing is implemented.
+The direct HTTP client currently uses a hardcoded 120-second request timeout and a 10-second connection timeout. Wiring the configured timeout into the client is a future improvement.
 
 ## REST APIs
 
 Base URL: `http://localhost:8080/demo`
 
-| Method | Path (relative to base URL) | Purpose |
+| Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/v1/payments/analyse` | Direct payment investigation |
-| POST | `/ai/analyse` | Spring AI DTO-based analysis |
-| POST | `/ai/stream` | Spring AI SSE streaming |
-| GET | `/actuator/health` | Health check |
+| POST | `/api/v1/payments/analyse` | Direct Responses API with strict schema and rule-based actions |
+| POST | `/ai/analyse` | Spring AI typed payment analysis |
+| POST | `/ai/stream` | Spring AI text streaming over SSE |
+| POST | `/ai/chat` | Multi-turn payment investigation |
+| GET | `/actuator/health` | Application health |
 | GET | `/actuator/info` | Application information |
-| GET | `/actuator/mappings` | Registered request mappings |
+| GET | `/actuator/mappings` | Registered endpoint mappings |
 
-### 1. Direct payment investigation
+### 1. Direct payment analysis
 
 ```bash
 curl -X POST http://localhost:8080/demo/api/v1/payments/analyse \
@@ -116,21 +155,13 @@ curl -X POST http://localhost:8080/demo/api/v1/payments/analyse \
   -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
 ```
 
-### 2. Spring AI structured analysis
-
-```bash
-curl -X POST http://localhost:8080/demo/ai/analyse \
-  -H 'Content-Type: application/json' \
-  -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
-```
-
-Target enriched response (not the current Spring AI DTO; the verified response has three fields):
+Illustrative response:
 
 ```json
 {
   "transactionId": "TXN12345",
-  "summary": "A payment of SGD 5000 failed with INSUFFICIENT_FUNDS.",
-  "failureReason": "The reported error indicates insufficient available funds.",
+  "summary": "Payment of SGD 5000 failed.",
+  "failureReason": "Insufficient funds.",
   "recommendedActions": [
     "Verify available account balance",
     "Check existing earmarked amounts",
@@ -140,7 +171,19 @@ Target enriched response (not the current Spring AI DTO; the verified response h
 }
 ```
 
-### 3. Spring AI streaming
+The direct client replaces model-generated actions and missing-information fields with configured actions and required fields. The latter are not yet dynamically checked against available data.
+
+### 2. Spring AI structured analysis
+
+```bash
+curl -X POST http://localhost:8080/demo/ai/analyse \
+  -H 'Content-Type: application/json' \
+  -d '{"transactionId":"TXN12346","amount":10000,"currency":"SGD","status":"FAILED","errorCode":"FX_BOOKING_TIMEOUT"}'
+```
+
+Response fields: `transactionId`, `summary`, `failureReason`. This endpoint uses `.entity(PaymentAnalysis.class)` for DTO conversion, not explicitly configured native JSON Schema enforcement.
+
+### 3. Reactive streaming
 
 ```bash
 curl -N -X POST http://localhost:8080/demo/ai/stream \
@@ -149,134 +192,85 @@ curl -N -X POST http://localhost:8080/demo/ai/stream \
   -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
 ```
 
-The `-N` flag disables curl buffering. Streaming returns incremental content, not a validated structured DTO.
+The response uses `text/event-stream` and emits text fragments as they become available.
 
-### 4. Operational checks
+### 4. Multi-turn conversation
 
-```bash
-curl http://localhost:8080/demo/actuator/health
-curl http://localhost:8080/demo/actuator/info
-curl -s http://localhost:8080/demo/actuator/mappings | jq -r '.contexts[].mappings.dispatcherServlets[][] | select(.handler | contains("com.example.demo")) | .predicate'
-```
-
-## Investigation rules
-
-| Error code | Investigation steps | Required information |
-|---|---|---|
-| INSUFFICIENT_FUNDS | Verify balance, earmarks and fees | availableBalance, earmarkedAmount, transactionFees |
-| FX_BOOKING_TIMEOUT | Verify booking status and downstream response before retry | fxQuoteId, fxBookingReference, fxBookingStatus |
-
-Required information is not necessarily missing information. A production implementation should calculate missing fields from actual input and enforce approved actions in deterministic Java logic rather than relying on the LLM.
-
-## Testing and validation
-
-```bash
-mvn clean test
-```
-
-Manual acceptance scenarios: insufficient funds, FX booking timeout, unknown error code, malformed input, upstream timeout, structured output validation, transaction ID consistency and streaming completion. Endpoint registration and successful Spring AI synchronous and SSE execution have been confirmed in local tests. Automated coverage, native schema enforcement for Spring AI, and full business validation are not asserted here.
-
-## Security and responsible AI
-
-Use synthetic data only. Do not send real customer, account or payment information to an external model. Keep credentials outside source control, revoke previously exposed keys, restrict Actuator access and avoid logging secrets. AI recommendations are advisory and must not initiate payments or retries without deterministic checks and appropriate authorisation.
-
-## Verified local test results
-
-| Endpoint | Result | Evidence |
-|---|---|---|
-| `/ai/analyse` | HTTP 200, JSON | TXN12346, FX_BOOKING_TIMEOUT; correct transaction ID and failure reason |
-| `/ai/stream` | HTTP 200, SSE | TXN12345, SGD 5,000, INSUFFICIENT_FUNDS; multiple data events and completed response |
-| `/actuator/mappings` | Registered mappings retrieved | Local Actuator output |
-
-Streaming Postman requests completed in 2.99 and 3.33 seconds (mean 3.16 seconds; not a load test or time-to-first-token measurement). The synchronous response contained three DTO fields; amount and currency were omitted from its summary. Recommended actions and missing information still require shared business-rule integration on that path.
-
-### Actual synchronous test response
-
-```json
-{
-  "transactionId": "TXN12346",
-  "summary": "Transaction failed. The supplied information does not specify further details.",
-  "failureReason": "FX booking timed out (FX_BOOKING_TIMEOUT)."
-}
-```
-
-## Implementation status
-
-| Capability | Status |
-|---|---|
-| Direct OpenAI API and JSON Schema | Implemented previously |
-| Spring AI synchronous DTO conversion | Locally verified |
-| Reactive SSE streaming | Locally verified |
-| Actuator mappings | Locally verified |
-| Custom observability Advisor | Design and sample code prepared; verification pending |
-| Conversation memory and `/ai/chat` | Design and sample code prepared; verification pending |
-| Shared persistent memory | Planned |
-| Ollama, LangChain4j, RAG, MCP and agents | Planned |
-
-## Day 3 extensions — implementation and verification pending
-
-The following design and sample implementation have been covered in training. They are not claimed as committed or tested repository features.
-
-### AI observability Advisor
-
-- `AiObservabilityAdvisor` implements `CallAdvisor` and `StreamAdvisor` and is registered using `ChatClient.Builder.defaultAdvisors(...)`.
-- Capture elapsed time, execution mode, correlation ID, terminal status and provider-reported token usage without logging prompts, responses or financial data.
-- Keep request state local to each invocation or reactive subscription; use `Flux.defer()` and `doFinally()` to observe completion, errors and cancellation.
-- Capture final available usage metadata rather than blindly summing cumulative streaming counts. Enable `spring.ai.openai.chat.options.stream-usage: true` where supported.
-- Production extension: propagate existing trace context using Micrometer/OpenTelemetry; distinguish model success from DTO conversion and business-validation success.
-
-### Conversation memory
-
-Planned components: `ChatMemoryConfig`, `PaymentChatService`, `PaymentChatController`, `ChatRequest` and `ChatResult`.
-
-```mermaid
-flowchart LR
-    A[PaymentChatController] --> B[PaymentChatService]
-    B --> C[ChatClient]
-    C --> D[Observability Advisor]
-    D --> E[MessageChatMemoryAdvisor]
-    E --> F[ChatModel]
-    E <--> G[MessageWindowChatMemory]
-    G <--> H[InMemoryChatMemoryRepository]
-```
-
-Use a 10-message window (user and assistant messages combined), with a conversation ID passed via `ChatMemory.CONVERSATION_ID`. The initial repository is JVM-local; shared JDBC/PostgreSQL storage is planned for multi-pod deployment. A message window is not a token budget.
-
-Proposed endpoint (available only after implementing the new controller):
+Start a conversation:
 
 ```bash
 curl -X POST http://localhost:8080/demo/ai/chat \
   -H 'Content-Type: application/json' \
   -d '{"conversationId":"investigation-001","message":"Transaction TXN12345 for SGD 5000 failed with INSUFFICIENT_FUNDS."}'
-
-curl -X POST http://localhost:8080/demo/ai/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"conversationId":"investigation-001","message":"What was the transaction amount and why did it fail?"}'
 ```
 
-Acceptance tests: same-ID follow-up retains context; different ID does not retrieve that context; restart clears in-memory history; Advisor logs metadata for synchronous and streaming calls, including errors and cancellation. Production requirements include authenticated conversation ownership, per-conversation concurrency coordination, retention policies, token budgets and live verification of historical financial information.
-
-### Conversation isolation test
+Ask a follow-up using the same ID:
 
 ```bash
 curl -X POST http://localhost:8080/demo/ai/chat \
   -H 'Content-Type: application/json' \
-  -d '{"conversationId":"investigation-002","message":"What was the transaction amount and why did it fail?"}'
+  -d '{"conversationId":"investigation-001","message":"What was the amount and why did it fail?"}'
 ```
 
-Expected: no access to the first conversation's transaction details. This is a functional isolation test, not proof of authorization. Production deployments must validate conversation ownership using the authenticated user identity and coordinate concurrent updates to the same conversation. Historical balances and booking status must be verified against live systems before any retry recommendation.
+Use a different conversation ID to test isolation. Omitting the ID generates a UUID, returned alongside the response. Memory is local to the JVM and is lost on restart. Conversation ownership authorization is not yet implemented.
+
+## Configuration-driven investigation rules
+
+| Failure code | Recommended checks | Required information |
+|---|---|---|
+| INSUFFICIENT_FUNDS | Available balance, earmarks, fees | availableBalance, earmarkedAmount, transactionFees |
+| FX_BOOKING_TIMEOUT | Booking status, downstream response, verification before retry | fxQuoteId, fxBookingReference, fxBookingStatus |
+| Unknown | Manual investigation | None configured |
+
+The LLM provides the summary and explanation, while the direct API path supplies deterministic investigation recommendations from YAML. An FX timeout does not establish whether the downstream booking succeeded or failed.
+
+## AI observability
+
+`AiObservabilityAdvisor` implements both `CallAdvisor` and `StreamAdvisor`.
+
+- Generates an invocation-specific UUID and measures elapsed time with `System.nanoTime()`.
+- Logs synchronous success/failure and streaming terminal signals using `doFinally()`.
+- Uses `Flux.defer()` and per-subscription state for streaming.
+- Captures available token usage metadata rather than summing all chunks.
+- Logs metadata without intentionally including full prompts or responses.
+
+Streaming token usage is not explicitly enabled in the current YAML. Enable `spring.ai.openai.chat.options.stream-usage: true` if supported and verify the resulting metadata. Invocation IDs are not yet propagated distributed trace IDs. Advisor success does not establish successful downstream DTO conversion or business validation.
+
+## Security and production limitations
+
+- Use synthetic data only. Never commit API credentials.
+- `SimpleLoggerAdvisor` is registered and DEBUG logging is enabled in the current source. Remove it or disable DEBUG before processing confidential data.
+- Direct client exceptions can include provider response bodies; sanitize these before production logging.
+- Prompt instructions are not security boundaries. Add authentication, authorization, input/output validation and data minimization.
+- Validate returned transaction IDs against the request and independently verify current financial state before recommending retries.
+- Add conversation ownership checks, retention policies and coordination for concurrent requests.
+- Restrict Actuator endpoint exposure outside development.
+
+## Implementation status and testing
+
+| Capability | Status |
+|---|---|
+| Direct Responses API and schema | Implemented in source |
+| Spring AI synchronous endpoint | Previously tested with HTTP 200 and JSON response |
+| Spring AI SSE endpoint | Previously tested with HTTP 200 and multiple SSE events |
+| Actuator mappings | Previously tested |
+| Custom observability Advisor | Implemented; runtime verification pending |
+| Multi-turn Chat Memory | Implemented; runtime verification pending |
+| JDBC persistent memory | Dependency only; not configured |
+| Automated integration and security tests | Coverage not established |
+
+The latest source snapshot has not been rebuilt or executed as part of this review. Previous endpoint tests do not establish that the current snapshot starts successfully.
 
 ## Roadmap
 
-- Shared AI provider interface and configuration-driven strategy selection.
-- Native structured output and business-level validation for Spring AI.
-- Complete and verify Advisors, correlation IDs, token usage monitoring and Chat Memory.
-- Local LLMs with Ollama, LangChain4j comparison and provider abstraction.
-- Persistent conversation memory and resilience.
-- RAG with embeddings and PostgreSQL/pgvector.
-- Tool calling, MCP and agentic investigation workflows with human approval.
-- Automated tests, Docker deployment and CI/CD.
+- Verify Advisor logging, streaming usage and cancellation behavior.
+- Verify conversation recall, isolation and restart behavior.
+- Add persistent PostgreSQL conversation memory and concurrency controls.
+- Introduce model provider abstraction, Ollama and local inference.
+- Add embeddings, pgvector and retrieval-augmented generation (RAG).
+- Add approved tool calling, Model Context Protocol (MCP) and agent workflows.
+- Introduce distributed tracing, resilience, evaluation, automated tests and container deployment.
 
 ## Author
 
-Deny Eldo — [GitHub](https://github.com/denyeldo)
+Deny Eldo — personal GenAI backend engineering portfolio project.
