@@ -1,7 +1,9 @@
 package com.example.demo.service;
 
+import com.example.demo.advisor.AiObservabilityAdvisor;
 import com.example.demo.dto.PaymentAnalysis;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -9,6 +11,7 @@ import reactor.core.publisher.Flux;
 public class AiChatClient {
 
     private final ChatClient chatClient;
+
 
     private static final String SYSTEM_PROMPT = """
             You are a banking payment investigation assistant.
@@ -22,8 +25,8 @@ public class AiChatClient {
             - Keep the response concise and professional.
             """;
 
-    public AiChatClient(ChatClient.Builder builder) {
-        this.chatClient = builder
+    public AiChatClient(ChatClient.Builder builder, AiObservabilityAdvisor advisor) {
+        this.chatClient = builder.defaultAdvisors(new SimpleLoggerAdvisor(),advisor)
                 .defaultSystem(SYSTEM_PROMPT)
                 .build();
     }
