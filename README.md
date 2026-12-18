@@ -72,6 +72,8 @@ spring:
         options:
           model: ${OPENAI_MODEL}
           temperature: 1.0
+          # Enable after integrating the observability Advisor:
+          # stream-usage: true
 server:
   port: 8080
   servlet:
@@ -122,7 +124,7 @@ curl -X POST http://localhost:8080/demo/ai/analyse \
   -d '{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
 ```
 
-Illustrative response (actual wording and DTO fields depend on the implementation):
+Target enriched response (not the current Spring AI DTO; the verified response has three fields):
 
 ```json
 {
@@ -172,17 +174,105 @@ Required information is not necessarily missing information. A production implem
 mvn clean test
 ```
 
-Manual acceptance scenarios: insufficient funds, FX booking timeout, unknown error code, malformed input, upstream timeout, structured output validation, transaction ID consistency and streaming completion. Endpoint registration has been confirmed in local logs; successful execution after the temperature correction still needs verification. Automated coverage is not asserted here.
+Manual acceptance scenarios: insufficient funds, FX booking timeout, unknown error code, malformed input, upstream timeout, structured output validation, transaction ID consistency and streaming completion. Endpoint registration and successful Spring AI synchronous and SSE execution have been confirmed in local tests. Automated coverage, native schema enforcement for Spring AI, and full business validation are not asserted here.
 
 ## Security and responsible AI
 
 Use synthetic data only. Do not send real customer, account or payment information to an external model. Keep credentials outside source control, revoke previously exposed keys, restrict Actuator access and avoid logging secrets. AI recommendations are advisory and must not initiate payments or retries without deterministic checks and appropriate authorisation.
 
+## Verified local test results
+
+| Endpoint | Result | Evidence |
+|---|---|---|
+| `/ai/analyse` | HTTP 200, JSON | TXN12346, FX_BOOKING_TIMEOUT; correct transaction ID and failure reason |
+| `/ai/stream` | HTTP 200, SSE | TXN12345, SGD 5,000, INSUFFICIENT_FUNDS; multiple data events and completed response |
+| `/actuator/mappings` | Registered mappings retrieved | Local Actuator output |
+
+Streaming Postman requests completed in 2.99 and 3.33 seconds (mean 3.16 seconds; not a load test or time-to-first-token measurement). The synchronous response contained three DTO fields; amount and currency were omitted from its summary. Recommended actions and missing information still require shared business-rule integration on that path.
+
+### Actual synchronous test response
+
+```json
+{
+  "transactionId": "TXN12346",
+  "summary": "Transaction failed. The supplied information does not specify further details.",
+  "failureReason": "FX booking timed out (FX_BOOKING_TIMEOUT)."
+}
+```
+
+## Implementation status
+
+| Capability | Status |
+|---|---|
+| Direct OpenAI API and JSON Schema | Implemented previously |
+| Spring AI synchronous DTO conversion | Locally verified |
+| Reactive SSE streaming | Locally verified |
+| Actuator mappings | Locally verified |
+| Custom observability Advisor | Design and sample code prepared; verification pending |
+| Conversation memory and `/ai/chat` | Design and sample code prepared; verification pending |
+| Shared persistent memory | Planned |
+| Ollama, LangChain4j, RAG, MCP and agents | Planned |
+
+## Day 3 extensions — implementation and verification pending
+
+The following design and sample implementation have been covered in training. They are not claimed as committed or tested repository features.
+
+### AI observability Advisor
+
+- `AiObservabilityAdvisor` implements `CallAdvisor` and `StreamAdvisor` and is registered using `ChatClient.Builder.defaultAdvisors(...)`.
+- Capture elapsed time, execution mode, correlation ID, terminal status and provider-reported token usage without logging prompts, responses or financial data.
+- Keep request state local to each invocation or reactive subscription; use `Flux.defer()` and `doFinally()` to observe completion, errors and cancellation.
+- Capture final available usage metadata rather than blindly summing cumulative streaming counts. Enable `spring.ai.openai.chat.options.stream-usage: true` where supported.
+- Production extension: propagate existing trace context using Micrometer/OpenTelemetry; distinguish model success from DTO conversion and business-validation success.
+
+### Conversation memory
+
+Planned components: `ChatMemoryConfig`, `PaymentChatService`, `PaymentChatController`, `ChatRequest` and `ChatResult`.
+
+```mermaid
+flowchart LR
+    A[PaymentChatController] --> B[PaymentChatService]
+    B --> C[ChatClient]
+    C --> D[Observability Advisor]
+    D --> E[MessageChatMemoryAdvisor]
+    E --> F[ChatModel]
+    E <--> G[MessageWindowChatMemory]
+    G <--> H[InMemoryChatMemoryRepository]
+```
+
+Use a 10-message window (user and assistant messages combined), with a conversation ID passed via `ChatMemory.CONVERSATION_ID`. The initial repository is JVM-local; shared JDBC/PostgreSQL storage is planned for multi-pod deployment. A message window is not a token budget.
+
+Proposed endpoint (available only after implementing the new controller):
+
+```bash
+curl -X POST http://localhost:8080/demo/ai/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"conversationId":"investigation-001","message":"Transaction TXN12345 for SGD 5000 failed with INSUFFICIENT_FUNDS."}'
+
+curl -X POST http://localhost:8080/demo/ai/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"conversationId":"investigation-001","message":"What was the transaction amount and why did it fail?"}'
+```
+
+Acceptance tests: same-ID follow-up retains context; different ID does not retrieve that context; restart clears in-memory history; Advisor logs metadata for synchronous and streaming calls, including errors and cancellation. Production requirements include authenticated conversation ownership, per-conversation concurrency coordination, retention policies, token budgets and live verification of historical financial information.
+
+### Conversation isolation test
+
+```bash
+curl -X POST http://localhost:8080/demo/ai/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"conversationId":"investigation-002","message":"What was the transaction amount and why did it fail?"}'
+```
+
+Expected: no access to the first conversation's transaction details. This is a functional isolation test, not proof of authorization. Production deployments must validate conversation ownership using the authenticated user identity and coordinate concurrent updates to the same conversation. Historical balances and booking status must be verified against live systems before any retry recommendation.
+
 ## Roadmap
 
 - Shared AI provider interface and configuration-driven strategy selection.
 - Native structured output and business-level validation for Spring AI.
-- Advisors, correlation IDs, token usage monitoring and resilience.
+- Complete and verify Advisors, correlation IDs, token usage monitoring and Chat Memory.
+- Local LLMs with Ollama, LangChain4j comparison and provider abstraction.
+- Persistent conversation memory and resilience.
 - RAG with embeddings and PostgreSQL/pgvector.
 - Tool calling, MCP and agentic investigation workflows with human approval.
 - Automated tests, Docker deployment and CI/CD.
