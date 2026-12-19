@@ -12,7 +12,7 @@ spring:
         enabled: false
 
     openai:
-      api-key: ${OPENAI_API_KEY}
+      api-key: ${OPENAI_API_KEY:}
       base-url: https://api.openai.com
       chat:
         options:
@@ -21,11 +21,16 @@ spring:
           stream-usage: true
 
     ollama:
-      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11436}
       chat:
         options:
           model: ${OLLAMA_MODEL:llama3.2:3b}
           temperature: 0.2
+
+      embedding:
+        options:
+          model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+
 
 server:
   port: 8080

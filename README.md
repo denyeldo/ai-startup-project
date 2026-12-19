@@ -1,6 +1,6 @@
 # GenAI Banking Payment Investigation Microservice
 
-A Java and Spring AI portfolio project exploring how generative AI can support banking payment investigations. The service explains synthetic payment failures through cloud and local LLMs, supports runtime provider selection, and demonstrates conversational memory and inference observability.
+A Java and Spring AI portfolio project exploring how generative AI can support banking payment investigations. The service explains synthetic payment failures through cloud and local LLMs, supports runtime provider selection, conversational memory, inference observability, local embeddings, semantic search and retrieval-augmented generation (RAG).
 
 > Personal learning project using synthetic data. Not a production banking system; no payment execution or automated financial decisions.
 
@@ -11,6 +11,8 @@ A Java and Spring AI portfolio project exploring how generative AI can support b
 - **Structured responses:** Spring AI DTO conversion and a separate direct OpenAI Responses API integration with strict JSON Schema.
 - **Reactive streaming:** incremental responses using Reactor Flux and Server-Sent Events (SSE).
 - **Conversation memory:** Ollama-backed conversational endpoint with a ten-message in-memory window.
+- **Embeddings and semantic search:** local `nomic-embed-text`, cosine similarity and an in-memory document repository with top-K retrieval.
+- **RAG:** retrieve banking knowledge, augment prompts, select a generation provider and return source documents.
 - **AI observability:** custom synchronous and streaming Advisors for correlation IDs, latency, status and available token usage.
 - **Configuration-driven investigation:** predefined actions and required information for payment failure codes on the direct API path.
 
@@ -25,6 +27,8 @@ A Java and Spring AI portfolio project exploring how generative AI can support b
 | Local inference | Ollama, llama3.2:3b |
 | Streaming | Project Reactor, SSE |
 | Conversation memory | MessageWindowChatMemory, InMemoryChatMemoryRepository |
+| Embeddings | Ollama, nomic-embed-text |
+| Retrieval | ConcurrentHashMap, exact cosine similarity |
 | Serialization | Jackson 2 |
 | Build | Maven |
 | Observability | Custom AI Advisor, SLF4J, Spring Boot Actuator |
@@ -55,6 +59,16 @@ flowchart TD
     P --> D[OpenApiClientImpl]
     RULES[YAML investigation rules] --> D
     D --> RESP[OpenAI Responses API]
+    R --> E[EmbeddingController]
+    R --> K[KnowledgeController]
+    R --> G[RagController]
+    E --> EM[Ollama embedding model]
+    K --> SS[SemanticSearchService]
+    G --> RS[RagService]
+    RS --> SS
+    RS --> F
+    SS --> EM
+    SS --> VS[InMemoryVectorStore]
 ```
 
 ### Design decisions
@@ -80,7 +94,9 @@ src/main/java/com/example/demo/
 ├── dto/           # Request and response records
 ├── enums/         # AiProvider
 ├── factory/       # AiProviderFactory
-├── service/       # Routing and conversational services
+├── repo/          # In-memory knowledge vector store
+├── util/          # Cosine similarity calculation
+├── service/       # Routing, chat, embeddings, search and RAG
 └── stratergy/     # Provider strategy implementations
 src/main/resources/application.yaml
 ```
@@ -98,18 +114,19 @@ cd ai-startup-project
 
 ### 1. Start local inference
 
-The source configuration defaults to port **11434**. To reproduce the custom port used in local training, start Ollama on **11435**:
+The current source configuration defaults to port **11436**. Start Ollama in a dedicated terminal:
 
 ```bash
-OLLAMA_HOST=127.0.0.1:11435 ollama serve
+OLLAMA_HOST=127.0.0.1:11436 ollama serve
 ```
 
 In another terminal:
 
 ```bash
-export OLLAMA_HOST=127.0.0.1:11435
+export OLLAMA_HOST=127.0.0.1:11436
 ollama pull llama3.2:3b
-curl http://localhost:11435/api/tags
+ollama pull nomic-embed-text
+curl http://localhost:11436/api/tags
 ```
 
 ### 2. Configure and run Spring Boot
@@ -121,8 +138,9 @@ read -s 'OPENAI_API_KEY?OpenAI API key: '
 export OPENAI_API_KEY
 printf '\n'
 export OPENAI_MODEL=gpt-5-mini
-export OLLAMA_BASE_URL=http://localhost:11435
+export OLLAMA_BASE_URL=http://localhost:11436
 export OLLAMA_MODEL=llama3.2:3b
+export OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 mvn clean compile
 mvn spring-boot:run
 ```
@@ -131,8 +149,9 @@ mvn spring-boot:run
 |---|---|
 | `OPENAI_API_KEY` | Required |
 | `OPENAI_MODEL` | `gpt-5-mini` |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` |
+| `OLLAMA_BASE_URL` | `http://localhost:11436` |
 | `OLLAMA_MODEL` | `llama3.2:3b` |
+| `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` |
 
 Select models supported by your installation and account. The YAML disables automatic chat model and ChatClient builder creation (`spring.ai.model.chat: none`, `spring.ai.chat.client.enabled: false`) because `AiClientConfig` constructs both explicitly. OpenAI temperature is 1.0 and Ollama temperature is 0.2. `app.ai.default-provider` defaults to `OLLAMA`.
 
@@ -146,6 +165,13 @@ Base URL: `http://localhost:8080/demo`
 | POST | `/ai/stream` | Dynamic / SSE |
 | POST | `/ai/chat` | Ollama / conversational JSON |
 | POST | `/api/v1/payments/analyse` | Direct OpenAI / PaymentResponse JSON |
+| POST | `/ai/embedding/generate` | Local embedding vector |
+| POST | `/ai/embedding/compare` | Cosine similarity |
+| POST | `/ai/knowledge/documents` | Ingest or replace document (204) |
+| POST | `/ai/knowledge/search` | Ranked search results |
+| GET | `/ai/knowledge/count` | Document count |
+| DELETE | `/ai/knowledge/documents/{id}` | Delete document (204) |
+| POST | `/ai/rag/ask` | Grounded answer and retrieved sources |
 | GET | `/actuator/health` | Health |
 | GET | `/actuator/info` | Application information |
 | GET | `/actuator/mappings` | Registered endpoints |
@@ -211,6 +237,66 @@ curl -X POST http://localhost:8080/demo/api/v1/payments/analyse \
 
 This path requests strict JSON Schema with five fields: `transactionId`, `summary`, `failureReason`, `recommendedActions`, `missingInformation`. Java replaces the action and information lists using configured rules. The Spring AI analysis path currently returns only the first three fields.
 
+## Embeddings, semantic search and RAG
+
+All embeddings use the local Ollama embedding model, regardless of the generation provider. The chat model and embedding model serve different purposes.
+
+```bash
+BASE=http://localhost:8080/demo
+curl -s "$BASE/ai/embedding/generate" -H 'Content-Type: application/json' \
+  -d '{"text":"Payment failed due to insufficient funds"}'
+curl -s "$BASE/ai/embedding/compare" -H 'Content-Type: application/json' \
+  -d '{"text1":"Insufficient funds","text2":"Available balance is too low"}'
+```
+
+The first endpoint returns `text`, `dimensions` and `embedding`; the second returns both texts and `similarity` (cosine score from -1 to 1).
+
+### Ingest synthetic knowledge
+
+```bash
+curl -i "$BASE/ai/knowledge/documents" -H 'Content-Type: application/json' \
+  -d '{"id":"PAY-001","category":"PAYMENTS","text":"For insufficient funds, verify available balance, earmarked amounts and transaction fees before advising a retry."}'
+curl -i "$BASE/ai/knowledge/documents" -H 'Content-Type: application/json' \
+  -d '{"id":"FX-001","category":"FX","text":"For FX booking timeout, verify downstream booking status and reference before retrying."}'
+curl -s "$BASE/ai/knowledge/count"
+```
+
+### Semantic retrieval
+
+```bash
+curl -s "$BASE/ai/knowledge/search" -H 'Content-Type: application/json' \
+  -d '{"query":"How do I investigate insufficient balance?","topK":3,"minSimilarity":0.3}'
+```
+
+Results contain `id`, `text`, `category` and `similarity`. Search embeds the query, scans stored vectors, filters by minimum similarity, sorts descending (ID breaks ties), and returns top-K. Search accepts topK 1–100; similarity thresholds must be between -1 and 1. The threshold above is illustrative, not calibrated.
+
+### Ask a grounded question
+
+```bash
+curl -s "$BASE/ai/rag/ask" -H 'Content-Type: application/json' \
+  -d '{"question":"What should I check before retrying a payment with insufficient funds?","topK":3,"minSimilarity":0.3,"provider":"OLLAMA"}'
+```
+
+```mermaid
+flowchart LR
+    Q[Question] --> E[Local embedding]
+    E --> S[Cosine search]
+    V[In-memory documents] --> S
+    S --> T{Relevant sources?}
+    T -->|No| N[Insufficient knowledge response]
+    T -->|Yes| P[Build prompt with source IDs]
+    P --> L[Selected chat provider]
+    L --> A[Answer and retrieved sources]
+```
+
+RAG requires a provider, topK 1–10, a nonblank question of at most 4,000 characters and a similarity threshold between -1 and 1. The response contains `question`, `answer`, `provider` and `sources`. If no documents match, no generation call is made. The prompt asks for document ID citations; citation correctness is not programmatically verified. Selecting OPENAI sends retrieved text to the cloud.
+
+```bash
+curl -i -X DELETE "$BASE/ai/knowledge/documents/PAY-001"
+```
+
+The repository is process-local, uses document IDs as keys, and loses all data on restart. Documents are embedded whole; there is no chunking, persistent vector database, metadata filtering or approximate nearest-neighbor index yet. Re-ingest documents if the embedding model changes.
+
 ## Investigation rules
 
 | Error code | Recommended checks | Required information |
@@ -224,7 +310,7 @@ Unknown errors use a manual-investigation fallback on the direct path. Required 
 
 The custom Advisor records correlation ID, execution mode, elapsed time, status and available input/output/total token usage. The routing service logs the selected provider. Model-call success does not guarantee successful DTO conversion or business validation.
 
-Earlier local Ollama integration tests (before the dynamic-routing refactor) recorded:
+The previous README reports these earlier local Ollama integration measurements (before the dynamic-routing refactor); they were not independently reproduced for this update:
 
 | Metric | Request 1 | Request 2 |
 |---|---:|---:|
@@ -253,9 +339,11 @@ curl http://localhost:8080/demo/actuator/mappings
 | Dual ChatModel / ChatClient configuration | Implemented in current source; runtime verification pending |
 | Strategy registry and per-request routing | Implemented; end-to-end verification pending |
 | In-memory conversation endpoint | Implemented; regression verification pending |
-| Persistent memory, RAG, tools and agents | Planned |
+| Local embeddings, cosine similarity and semantic search | Implemented; runtime verification pending |
+| RAG with provider selection and source metadata | Implemented; runtime verification pending |
+| Persistent memory, pgvector, tools and agents | Planned |
 
-Manual regression scenarios: both providers without restart; default and invalid headers; both SSE paths; same/different conversation IDs; model unavailable; malformed input; transaction ID consistency; output quality and missing-field handling. No automated coverage or production load-test results are claimed.
+Manual regression scenarios: both providers without restart; default and invalid headers; both SSE paths; same/different conversation IDs; model unavailable; malformed input; transaction ID consistency; output quality and missing-field handling. No automated coverage or production load-test results are claimed. This README was updated by source inspection; the current archive was not built or run.
 
 ## Security and limitations
 
@@ -270,8 +358,8 @@ Manual regression scenarios: both providers without restart; default and invalid
 ## Roadmap
 
 1. Complete dual-provider regression tests and shared structured-output/business validation.
-2. Embeddings and semantic similarity search; PostgreSQL/pgvector integration.
-3. Retrieval-Augmented Generation (RAG) with banking knowledge documents, citations and evaluation.
+2. Persist embeddings in PostgreSQL/pgvector; add chunking and metadata filters.
+3. Evaluate RAG retrieval quality, citation accuracy, token budgets and prompt-injection resistance.
 4. Tool calling and Model Context Protocol (MCP) for read-only investigation tools.
 5. Agentic investigation workflows with human approval and deterministic controls.
 6. AWS Bedrock exploration, resilience, cost controls, tracing and containerized deployment.
