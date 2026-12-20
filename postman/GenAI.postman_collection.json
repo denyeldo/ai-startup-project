@@ -1,0 +1,608 @@
+{
+  "info": {
+    "_postman_id": "bc1db45c-2ce7-450c-9c02-3a7f249e3e73",
+    "name": "GenAI",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "3814604"
+  },
+  "item": [
+    {
+      "name": "AI Analyse call",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"transactionId\": \"TXN12345\",\n    \"amount\": 5000,\n    \"currency\": \"SGD\",\n    \"status\": \"FAILED\",\n    \"errorCode\": \"INSUFFICIENT_FUNDS\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/analyse",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "analyse"
+          ]
+        },
+        "description": "Generated from cURL: curl -X POST 'http://localhost:8080/demo/ai/analyse' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"transactionId\": \"TXN12345\",\n    \"amount\": 5000,\n    \"currency\": \"SGD\",\n    \"status\": \"FAILED\",\n    \"errorCode\": \"INSUFFICIENT_FUNDS\"\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "AI stream call",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "text/event-stream"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"transactionId\": \"TXN12345\",\n    \"amount\": 5000,\n    \"currency\": \"SGD\",\n    \"status\": \"FAILED\",\n    \"errorCode\": \"INSUFFICIENT_FUNDS\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/stream",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "stream"
+          ]
+        },
+        "description": "Generated from cURL: curl -N -X POST 'http://localhost:8080/demo/ai/stream' \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: text/event-stream' \\\n  -d '{\n    \"transactionId\": \"TXN12345\",\n    \"amount\": 5000,\n    \"currency\": \"SGD\",\n    \"status\": \"FAILED\",\n    \"errorCode\": \"INSUFFICIENT_FUNDS\"\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "AI analysis call support header based OPENAI vs OLLAMA",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-AI-Provider",
+            "value": "OPENAI",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"transactionId\": \"TXN12346\",\n    \"amount\": 10000,\n    \"currency\": \"SGD\",\n    \"status\": \"FAILED\",\n    \"errorCode\": \"FX_BOOKING_TIMEOUT\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/analyse",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "analyse"
+          ]
+        },
+        "description": "Generated from cURL: curl -X POST 'http://localhost:8080/demo/ai/analyse' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"transactionId\": \"TXN12346\",\n    \"amount\": 10000,\n    \"currency\": \"SGD\",\n    \"status\": \"FAILED\",\n    \"errorCode\": \"FX_BOOKING_TIMEOUT\"\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "http://localhost:8080/demo/ai/analyse",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"transactionId\": \"TXN12347\",\n    \"amount\": 2000,\n    \"currency\": \"SGD\",\n    \"status\": \"FAILED\",\n    \"errorCode\": \"UNKNOWN_ERROR\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/analyse",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "analyse"
+          ]
+        },
+        "description": "Generated from cURL: curl -X POST 'http://localhost:8080/demo/ai/analyse' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"transactionId\": \"TXN12347\",\n    \"amount\": 2000,\n    \"currency\": \"SGD\",\n    \"status\": \"FAILED\",\n    \"errorCode\": \"UNKNOWN_ERROR\"\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "http://localhost:8080/demo/actuator/health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8080/demo/actuator/health",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "actuator",
+            "health"
+          ]
+        },
+        "description": "Generated from cURL: curl -X GET 'http://localhost:8080/demo/actuator/health'"
+      },
+      "response": []
+    },
+    {
+      "name": "http://localhost:8080/demo/actuator/mappings",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8080/demo/actuator/mappings",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "actuator",
+            "mappings"
+          ]
+        },
+        "description": "Generated from cURL: curl http://localhost:8080/demo/actuator/mappings"
+      },
+      "response": []
+    },
+    {
+      "name": "Actuator for the AI service",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8080/demo/actuator/mappings",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "actuator",
+            "mappings"
+          ]
+        },
+        "description": "Generated from cURL: curl -s http://localhost:8080/demo/actuator/mappings \\\n  | jq -r '.contexts[].mappings.dispatcherServlets[][] \n  | .predicate // empty'"
+      },
+      "response": []
+    },
+    {
+      "name": "Ollama call with Memory storage",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"conversationId\": \"investigation-001\",\n    \"message\": \"Transaction TXN12345 for SGD 5000 failed with INSUFFICIENT_FUNDS.\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/chat",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "chat"
+          ]
+        },
+        "description": "Generated from cURL: curl -X POST http://localhost:8080/demo/ai/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"conversationId\": \"investigation-001\",\n    \"message\": \"Transaction TXN12345 for SGD 5000 failed with INSUFFICIENT_FUNDS.\"\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "Ollama chat call LLM",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"model\": \"llama3.2:3b\",\n    \"messages\": [\n      {\n        \"role\": \"user\",\n        \"content\": \"Explain an FX booking timeout in banking.\"\n      }\n    ],\n    \"stream\": false\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:11434/api/chat",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "11434",
+          "path": [
+            "api",
+            "chat"
+          ]
+        },
+        "description": "Generated from cURL: curl http://localhost:11434/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"model\": \"llama3.2:3b\",\n    \"messages\": [\n      {\n        \"role\": \"user\",\n        \"content\": \"Explain an FX booking timeout in banking.\"\n      }\n    ],\n    \"stream\": false\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "Nomic embed call from OLLAMA",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"model\": \"nomic-embed-text\",\n    \"input\": \"Payment failed due to insufficient funds\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:11436/api/embed",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "11436",
+          "path": [
+            "api",
+            "embed"
+          ]
+        },
+        "description": "Generated from cURL: curl http://localhost:11435/api/embed \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"model\": \"nomic-embed-text\",\n    \"input\": \"Payment failed due to insufficient funds\"\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "Nomic embedded size supported",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"model\": \"nomic-embed-text\",\n    \"input\": \"Payment failed due to insufficient funds\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:11436/api/embed",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "11436",
+          "path": [
+            "api",
+            "embed"
+          ]
+        },
+        "description": "Generated from cURL: curl -s http://localhost:11435/api/embed \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"model\": \"nomic-embed-text\",\n    \"input\": \"Payment failed due to insufficient funds\"\n  }' | jq '.embeddings[0] | length'"
+      },
+      "response": []
+    },
+    {
+      "name": "Store the text into OLLAMA Embedded",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"Payment failed due to insufficient funds\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/embedding/generate",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "embedding",
+            "generate"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Cosanality comparison of phrases",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text1\": \"the payment was succesful\",\n  \"text2\": \"The payment was not succesful\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/embedding/compare",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "embedding",
+            "compare"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "knowledge count",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/knowledge/count",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "knowledge",
+            "count"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Push the documents",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\":\"DOC001\",\"category\":\"PAYMENTS\",\"text\":\"When a payment fails due to insufficient funds, verify the available account balance, existing earmarked amounts and applicable transaction fees. Confirm sufficient funds before considering a retry.\"}&{\"id\":\"DOC002\",\"category\":\"FX\",\"text\":\"When an FX booking times out, verify the FX quote ID, booking reference and downstream booking status. Do not retry until the original booking outcome has been confirmed.\"}&{\"id\":\"DOC003\",\"category\":\"PAYMENTS\",\"text\":\"Duplicate payment requests must be identified using the idempotency key. Retrieve the original transaction status before accepting another payment instruction.\"}&{\"id\":\"DOC004\",\"category\":\"ACCOUNT\",\"text\":\"When a payment fails after funds have been earmarked, verify the earmark status and initiate the appropriate authorized compensation workflow to release reserved funds.\"}&{\"id\":\"DOC005\",\"category\":\"TECHNICAL\",\"text\":\"When a downstream payment service is unavailable, investigate service health, circuit breaker status, request timeouts and message queue backlogs.\"}&{\"id\":\"DOC006\",\"category\":\"RECONCILIATION\",\"text\":\"End-of-day reconciliation compares payment transaction records with downstream settlement records. Investigate discrepancies, missing transactions and inconsistent final statuses.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/knowledge/documents",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "knowledge",
+            "documents"
+          ]
+        },
+        "description": "Generated from cURL: curl -i --fail-with-body -X POST http://localhost:8080/demo/ai/knowledge/documents -H 'Content-Type: application/json' -d '{\"id\":\"DOC001\",\"category\":\"PAYMENTS\",\"text\":\"When a payment fails due to insufficient funds, verify the available account balance, existing earmarked amounts and applicable transaction fees. Confirm sufficient funds before considering a retry.\"}'\ncurl -i --fail-with-body -X POST http://localhost:8080/demo/ai/knowledge/documents -H 'Content-Type: application/json' -d '{\"id\":\"DOC002\",\"category\":\"FX\",\"text\":\"When an FX booking times out, verify the FX quote ID, booking reference and downstream booking status. Do not retry until the original booking outcome has been confirmed.\"}'\ncurl -i --fail-with-body -X POST http://localhost:8080/demo/ai/knowledge/documents -H 'Content-Type: application/json' -d '{\"id\":\"DOC003\",\"category\":\"PAYMENTS\",\"text\":\"Duplicate payment requests must be identified using the idempotency key. Retrieve the original transaction status before accepting another payment instruction.\"}'\ncurl -i --fail-with-body -X POST http://localhost:8080/demo/ai/knowledge/documents -H 'Content-Type: application/json' -d '{\"id\":\"DOC004\",\"category\":\"ACCOUNT\",\"text\":\"When a payment fails after funds have been earmarked, verify the earmark status and initiate the appropriate authorized compensation workflow to release reserved funds.\"}'\ncurl -i --fail-with-body -X POST http://localhost:8080/demo/ai/knowledge/documents -H 'Content-Type: application/json' -d '{\"id\":\"DOC005\",\"category\":\"TECHNICAL\",\"text\":\"When a downstream payment service is unavailable, investigate service health, circuit breaker status, request timeouts and message queue backlogs.\"}'\ncurl -i --fail-with-body -X POST http://localhost:8080/demo/ai/knowledge/documents -H 'Content-Type: application/json' -d '{\"id\":\"DOC006\",\"category\":\"RECONCILIATION\",\"text\":\"End-of-day reconciliation compares payment transaction records with downstream settlement records. Investigate discrepancies, missing transactions and inconsistent final statuses.\"}'"
+      },
+      "response": []
+    },
+    {
+      "name": "pgvector document call",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"id\": \"DOC001\",\n    \"text\": \"When a payment fails due to insufficient funds, verify the available account balance, existing earmarked amounts and applicable transaction fees.\",\n    \"category\": \"PAYMENTS\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/knowledge/documents",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "knowledge",
+            "documents"
+          ]
+        },
+        "description": "Generated from cURL: curl -i -X POST \\\n  http://localhost:8080/demo/ai/knowledge/documents \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"id\": \"DOC001\",\n    \"text\": \"When a payment fails due to insufficient funds, verify the available account balance, existing earmarked amounts and applicable transaction fees.\",\n    \"category\": \"PAYMENTS\"\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "pgVector search",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"query\": \"Customer does not have enough money\",\n    \"topK\": 3,\n    \"minSimilarity\": 0.3\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/knowledge/search",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "knowledge",
+            "search"
+          ]
+        },
+        "description": "Generated from cURL: curl -s -X POST \\\n  http://localhost:8080/demo/ai/knowledge/search \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"query\": \"Customer does not have enough money\",\n    \"topK\": 3,\n    \"minSimilarity\": 0.3\n  }' | jq"
+      },
+      "response": []
+    },
+    {
+      "name": "RAG call pgvector",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"question\": \"What should I investigate when a customer has insufficient funds?\",\n    \"topK\": 3,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\"\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/rag/ask",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "rag",
+            "ask"
+          ]
+        },
+        "description": "Generated from cURL: curl -s -X POST \\\n  http://localhost:8080/demo/ai/rag/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"question\": \"What should I investigate when a customer has insufficient funds?\",\n    \"topK\": 3,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\"\n  }' | jq"
+      },
+      "response": []
+    }
+  ]
+}
