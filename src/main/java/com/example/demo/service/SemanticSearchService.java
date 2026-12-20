@@ -1,92 +1,82 @@
 package com.example.demo.service;
 
 import com.example.demo.dto.DocumentRequest;
-import com.example.demo.dto.KnowledgeDocument;
 import com.example.demo.dto.SearchRequest;
 import com.example.demo.dto.SearchResult;
-import com.example.demo.repo.InMemoryVectorStore;
-import com.example.demo.util.CosineSimilarityUtil;
+import com.example.demo.repo.PgVectorRepository;
+import com.example.demo.util.DocumentIdUtil;
 
-import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.ai.document.Document;
 import org.springframework.stereotype.Service;
 
-import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class SemanticSearchService {
 
-    private final EmbeddingModel embeddingModel;
-    private final InMemoryVectorStore vectorStore;
+    private final PgVectorRepository vectorRepository;
 
     public SemanticSearchService(
-            @Qualifier("ollamaEmbeddingModel") EmbeddingModel embeddingModel,
-            InMemoryVectorStore vectorStore) {
+            PgVectorRepository vectorRepository) {
 
-        this.embeddingModel = embeddingModel;
-        this.vectorStore = vectorStore;
+        this.vectorRepository = vectorRepository;
     }
 
     public void ingest(DocumentRequest request) {
 
-        float[] embedding = embeddingModel.embed(
-                request.text()
+        String uuid = DocumentIdUtil.toUuid(
+                request.id()
         );
 
-        KnowledgeDocument document =
-                new KnowledgeDocument(
-                        request.id(),
-                        request.text(),
-                        request.category(),
-                        embedding
-                );
+        Map<String, Object> metadata = Map.of(
+                "documentId", request.id(),
+                "category", request.category()
+        );
 
-        vectorStore.save(document);
+        Document document = new Document(
+                uuid,
+                request.text(),
+                metadata
+        );
+
+        vectorRepository.save(document);
     }
 
     public List<SearchResult> search(
             SearchRequest request) {
 
-        float[] queryEmbedding =
-                embeddingModel.embed(request.query());
+        List<Document> documents =
+                vectorRepository.search(
+                        request.query(),
+                        request.topK(),
+                        request.minSimilarity()
+                );
 
-        return vectorStore.findAll()
-                .stream()
-                .map(document -> {
+        return documents.stream()
+                .map(document -> new SearchResult(
+                        (String) document.getMetadata()
+                                .get("documentId"),
 
-                    double similarity =
-                            CosineSimilarityUtil.calculate(
-                                    queryEmbedding,
-                                    document.embedding()
-                            );
+                        document.getText(),
 
-                    return new SearchResult(
-                            document.id(),
-                            document.text(),
-                            document.category(),
-                            similarity
-                    );
-                })
-                .filter(result ->
-                        result.similarity() >=
-                                request.minSimilarity()
-                )
-                .sorted(
-                        Comparator.comparingDouble(
-                                        SearchResult::similarity
-                                ).reversed()
-                                .thenComparing(SearchResult::id)
-                )
-                .limit(request.topK())
+                        (String) document.getMetadata()
+                                .get("category"),
+
+                        document.getScore()
+                ))
                 .toList();
     }
 
     public void delete(String id) {
-        vectorStore.delete(id);
+
+        String uuid = DocumentIdUtil.toUuid(id);
+
+        vectorRepository.delete(uuid);
     }
 
     public int count() {
-        return vectorStore.count();
+
+        return vectorRepository.count();
     }
 }

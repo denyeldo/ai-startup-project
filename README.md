@@ -1,120 +1,109 @@
-# GenAI Banking Payment Investigation Microservice
+# Enterprise Banking GenAI Assistant
 
-A Java and Spring AI portfolio project exploring how generative AI can support banking payment investigations. The service explains synthetic payment failures through cloud and local LLMs, supports runtime provider selection, conversational memory, inference observability, local embeddings, semantic search and retrieval-augmented generation (RAG).
-
-> Personal learning project using synthetic data. Not a production banking system; no payment execution or automated financial decisions.
-
-## Key capabilities
-
-- **Multi-provider LLM integration:** OpenAI GPT-5-mini and local Llama 3.2 via Ollama.
-- **Dynamic model routing:** select a provider per request without restarting the application, using Strategy and Factory-style registry patterns.
-- **Structured responses:** Spring AI DTO conversion and a separate direct OpenAI Responses API integration with strict JSON Schema.
-- **Reactive streaming:** incremental responses using Reactor Flux and Server-Sent Events (SSE).
-- **Conversation memory:** Ollama-backed conversational endpoint with a ten-message in-memory window.
-- **Embeddings and semantic search:** local `nomic-embed-text`, cosine similarity and an in-memory document repository with top-K retrieval.
-- **RAG:** retrieve banking knowledge, augment prompts, select a generation provider and return source documents.
-- **AI observability:** custom synchronous and streaming Advisors for correlation IDs, latency, status and available token usage.
-- **Configuration-driven investigation:** predefined actions and required information for payment failure codes on the direct API path.
+A Java backend portfolio project demonstrating generative AI integration for synthetic banking payment investigation, semantic knowledge retrieval and retrieval-augmented generation (RAG). This is a learning prototype, not a production banking system.
 
 ## Technology stack
 
-| Layer | Technology |
+| Component | Technology |
 |---|---|
-| Language | Java 21 |
-| Application | Spring Boot 3.5.8, Spring MVC |
+| Backend | Java 21, Spring Boot 3.5.8, Maven |
 | AI framework | Spring AI 1.1.0 |
-| Cloud inference | OpenAI Chat Completions and Responses APIs |
-| Local inference | Ollama, llama3.2:3b |
-| Streaming | Project Reactor, SSE |
-| Conversation memory | MessageWindowChatMemory, InMemoryChatMemoryRepository |
-| Embeddings | Ollama, nomic-embed-text |
-| Retrieval | ConcurrentHashMap, exact cosine similarity |
-| Serialization | Jackson 2 |
-| Build | Maven |
-| Observability | Custom AI Advisor, SLF4J, Spring Boot Actuator |
+| Chat models | OpenAI (gpt-5-mini), Ollama (llama3.2:3b) |
+| Embeddings | Ollama nomic-embed-text, 768 dimensions |
+| Persistent vector store | PostgreSQL, pgvector, HNSW, cosine distance |
+| Database access | Spring JDBC, HikariCP |
+| In-memory store | ConcurrentHashMap, Java cosine similarity |
+| Monitoring | Spring Boot Actuator, custom AI observability advisor |
+
+## Features
+
+- Payment failure analysis through direct OpenAI Responses API and Spring AI ChatClient.
+- Runtime chat provider selection using Strategy and Factory patterns.
+- DTO-based structured responses and server-sent event streaming.
+- YAML-driven payment investigation rules for insufficient funds and FX booking timeouts.
+- Conversation memory using a ten-message in-memory window and Ollama.
+- Embedding generation and cosine similarity comparison.
+- Separate in-memory and PostgreSQL-backed knowledge APIs.
+- Persistent semantic search using Spring AI VectorStore, HNSW and cosine distance.
+- Manual RAG pipeline with retrieved document IDs, source metadata and configurable retrieval threshold.
+- AI observability advisor and Actuator health, mappings and metrics.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    R[REST client] --> C[AiChatController]
-    C --> S[AiChatClient service]
-    S --> F[AiProviderFactory]
-    F --> O[OpenAiProviderStrategy]
-    F --> L[OllamaProviderStrategy]
-    O --> OC[OpenAI ChatClient]
-    L --> LC[Ollama ChatClient]
-    OC --> OM[OpenAiChatModel]
-    LC --> LM[OllamaChatModel]
-    OM --> CLOUD[OpenAI API]
-    LM --> LOCAL[Local Ollama server]
-    R --> M[PaymentChatController]
-    M --> MS[PaymentChatService]
-    MS --> MC[Ollama conversation ChatClient]
-    MC --> LM
-    MEM[In-memory chat history] <--> MC
-    ADV[AiObservabilityAdvisor] -.-> OC
-    ADV -.-> LC
-    R --> P[PaymentController]
-    P --> D[OpenApiClientImpl]
-    RULES[YAML investigation rules] --> D
-    D --> RESP[OpenAI Responses API]
-    R --> E[EmbeddingController]
-    R --> K[KnowledgeController]
-    R --> G[RagController]
-    E --> EM[Ollama embedding model]
-    K --> SS[SemanticSearchService]
-    G --> RS[RagService]
-    RS --> SS
-    RS --> F
-    SS --> EM
-    SS --> VS[InMemoryVectorStore]
+    A[REST clients] --> B[AiChatController]
+    A --> C[PaymentController]
+    A --> D[PaymentChatController]
+    A --> E[KnowledgeController]
+    A --> F[PgVectorKnowledgeController]
+    A --> G[RagController]
+    A --> H[EmbeddingController]
+    B --> I[AiChatClient]
+    I --> J[AiProviderFactory]
+    J --> K[OpenAI strategy]
+    J --> L[Ollama strategy]
+    C --> M[Direct Responses API]
+    D --> N[Ollama + in-memory chat history]
+    E --> O[InMemorySemanticSearchService]
+    O --> P[InMemoryVectorStore]
+    F --> Q[SemanticSearchService]
+    G --> R[RagService]
+    R --> Q
+    R --> J
+    Q --> S[PgVectorRepository]
+    S --> T[Spring AI VectorStore]
+    T --> U[(PostgreSQL pgvector)]
+    T --> V[Ollama embedding model]
+    O --> V
+    H --> V
 ```
 
-### Design decisions
-
-| Pattern | Implementation |
-|---|---|
-| Strategy | `AiProviderStrategy` and provider-specific implementations |
-| Factory-style registry | `AiProviderFactory` selects existing Spring-managed strategies from an immutable map |
-| Dependency injection | Constructor injection and named `ChatClient` beans with `@Qualifier` |
-| Provider abstraction | Spring AI `ChatModel` and `ChatClient` |
-| Advisor chain | Cross-cutting AI observability and conversational memory |
-
-Provider selection is request-local; no mutable singleton field stores the active provider. Both models are configured explicitly at startup. The original direct Responses API endpoint remains independent of the Spring AI router.
-
-## Project structure
+### Source layout
 
 ```text
 src/main/java/com/example/demo/
-├── advisor/       # AiObservabilityAdvisor
-├── client/        # Direct OpenAI HTTP integration
-├── config/        # AI clients, chat memory, investigation rules
-├── controller/    # Analysis, streaming and conversation APIs
-├── dto/           # Request and response records
-├── enums/         # AiProvider
-├── factory/       # AiProviderFactory
-├── repo/          # In-memory knowledge vector store
-├── util/          # Cosine similarity calculation
-├── service/       # Routing, chat, embeddings, search and RAG
-└── stratergy/     # Provider strategy implementations
+  advisor/      AI observability
+  client/       Direct OpenAI API integration
+  config/       Chat clients, memory and business rules
+  controller/   REST endpoints
+  dto/          Request and response records
+  enums/        AI provider selection
+  factory/      Provider strategy registry
+  repo/         In-memory and pgvector repositories
+  service/      Payment, embedding, search and RAG services
+  stratergy/    OpenAI and Ollama strategies (current package spelling)
+  util/         Cosine similarity and deterministic UUID conversion
 src/main/resources/application.yaml
 ```
 
-The `stratergy` spelling reflects the current source package; renaming it to `strategy` is a minor cleanup opportunity.
+## Local setup
 
-## Getting started
+Prerequisites: JDK 21, Maven, Docker, Ollama, a valid OpenAI API key and optionally jq. Both chat providers are initialized at startup, so selecting Ollama as the default does not remove the OpenAI key requirement.
 
-Prerequisites: JDK 21, Maven, Git, Ollama and a valid OpenAI API key. The current application initializes both providers, so a key is required even when selecting Ollama for a request.
+### 1. Start PostgreSQL with pgvector
 
 ```bash
-git clone https://github.com/denyeldo/ai-startup-project.git
-cd ai-startup-project
+docker volume create banking-ai-pgdata
+docker run -d --name banking-ai-postgres \
+  -e POSTGRES_DB=banking_ai \
+  -e POSTGRES_USER=banking_user \
+  -e POSTGRES_PASSWORD=banking_dev_password \
+  -p 127.0.0.1:5432:5432 \
+  -v banking-ai-pgdata:/var/lib/postgresql/data \
+  pgvector/pgvector:pg16
 ```
 
-### 1. Start local inference
+For an existing container, use `docker start banking-ai-postgres` instead. The password above is a local-development example only. Existing volumes retain their original database credentials.
 
-The current source configuration defaults to port **11436**. Start Ollama in a dedicated terminal:
+```bash
+docker exec banking-ai-postgres pg_isready -U banking_user -d banking_ai
+docker exec banking-ai-postgres psql -U banking_user -d banking_ai -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+```
+
+### 2. Start Ollama on the configured custom port
+
+In one terminal:
 
 ```bash
 OLLAMA_HOST=127.0.0.1:11436 ollama serve
@@ -129,241 +118,164 @@ ollama pull nomic-embed-text
 curl http://localhost:11436/api/tags
 ```
 
-### 2. Configure and run Spring Boot
-
-Set `OPENAI_API_KEY` securely in your environment or IntelliJ run configuration; never commit it. On macOS zsh, you can enter it without displaying it:
+### 3. Configure environment variables
 
 ```bash
-read -s 'OPENAI_API_KEY?OpenAI API key: '
-export OPENAI_API_KEY
-printf '\n'
-export OPENAI_MODEL=gpt-5-mini
-export OLLAMA_BASE_URL=http://localhost:11436
-export OLLAMA_MODEL=llama3.2:3b
-export OLLAMA_EMBEDDING_MODEL=nomic-embed-text
-mvn clean compile
+export OPENAI_API_KEY='your-valid-key'
+export DB_PASSWORD='banking_dev_password'
+export OLLAMA_BASE_URL='http://localhost:11436'
+```
+
+Use your actual credentials; never commit them. Set these variables in both IntelliJ application and Maven run configurations if running from the IDE.
+
+| Variable | Default / requirement |
+|---|---|
+| OPENAI_API_KEY | Valid key required for current dual-provider startup |
+| DB_PASSWORD | Actual database password |
+| DB_URL | jdbc:postgresql://localhost:5432/banking_ai |
+| DB_USERNAME | banking_user |
+| OPENAI_MODEL | gpt-5-mini |
+| OLLAMA_BASE_URL | http://localhost:11436 |
+| OLLAMA_MODEL | llama3.2:3b |
+| OLLAMA_EMBEDDING_MODEL | nomic-embed-text |
+| AI_DEFAULT_PROVIDER | OLLAMA |
+| SERVER_PORT | 8080 |
+
+### 4. Build and run
+
+```bash
+mvn clean install
 mvn spring-boot:run
 ```
 
-| Environment variable | Default / requirement |
-|---|---|
-| `OPENAI_API_KEY` | Required |
-| `OPENAI_MODEL` | `gpt-5-mini` |
-| `OLLAMA_BASE_URL` | `http://localhost:11436` |
-| `OLLAMA_MODEL` | `llama3.2:3b` |
-| `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` |
+The context-loading test requires the configured infrastructure and credentials. The application base URL is `http://localhost:8080/demo`.
 
-Select models supported by your installation and account. The YAML disables automatic chat model and ChatClient builder creation (`spring.ai.model.chat: none`, `spring.ai.chat.client.enabled: false`) because `AiClientConfig` constructs both explicitly. OpenAI temperature is 1.0 and Ollama temperature is 0.2. `app.ai.default-provider` defaults to `OLLAMA`.
+```bash
+export BASE=http://localhost:8080/demo
+curl "$BASE/actuator/health"
+```
 
-## REST API
+## API reference
 
-Base URL: `http://localhost:8080/demo`
+All paths below are relative to `/demo`.
 
-| Method | Endpoint | Provider / response |
+| Method | Path | Purpose |
 |---|---|---|
-| POST | `/ai/analyse` | Dynamic / PaymentAnalysis JSON |
-| POST | `/ai/stream` | Dynamic / SSE |
-| POST | `/ai/chat` | Ollama / conversational JSON |
-| POST | `/api/v1/payments/analyse` | Direct OpenAI / PaymentResponse JSON |
-| POST | `/ai/embedding/generate` | Local embedding vector |
-| POST | `/ai/embedding/compare` | Cosine similarity |
-| POST | `/ai/knowledge/documents` | Ingest or replace document (204) |
-| POST | `/ai/knowledge/search` | Ranked search results |
-| GET | `/ai/knowledge/count` | Document count |
-| DELETE | `/ai/knowledge/documents/{id}` | Delete document (204) |
-| POST | `/ai/rag/ask` | Grounded answer and retrieved sources |
-| GET | `/actuator/health` | Health |
-| GET | `/actuator/info` | Application information |
-| GET | `/actuator/mappings` | Registered endpoints |
+| POST | /api/v1/payments/analyse | Direct OpenAI payment analysis |
+| POST | /ai/analyse | Spring AI payment analysis |
+| POST | /ai/stream | SSE streaming |
+| POST | /ai/chat | Ollama conversation memory |
+| POST | /ai/embedding/generate | Generate embedding |
+| POST | /ai/embedding/compare | Compare text similarity |
+| POST | /ai/knowledge/documents | In-memory ingestion |
+| POST | /ai/knowledge/search | In-memory search |
+| GET | /ai/knowledge/count | In-memory count |
+| DELETE | /ai/knowledge/documents/{id} | In-memory deletion |
+| POST | /aip/knowledge/documents | PostgreSQL ingestion |
+| POST | /aip/knowledge/search | PostgreSQL semantic search |
+| GET | /aip/knowledge/count | PostgreSQL count |
+| DELETE | /aip/knowledge/documents/{id} | PostgreSQL deletion |
+| POST | /aip/knowledge/ask | Retrieval only, using RagRequest |
+| POST | /ai/rag/ask | Full PostgreSQL-backed RAG |
+| GET | /actuator/health | Health |
+| GET | /actuator/info | Application information |
+| GET | /actuator/mappings | Endpoint mappings |
+| GET | /actuator/metrics | Available metrics |
 
-### Dynamic provider selection
-
-`X-AI-Provider: OPENAI` or `X-AI-Provider: OLLAMA` selects the strategy for analysis and streaming. Omitting the header uses the configured default. An invalid enum value is expected to produce HTTP 400.
+### Payment analysis and streaming
 
 ```bash
 PAYMENT='{"transactionId":"TXN12345","amount":5000,"currency":"SGD","status":"FAILED","errorCode":"INSUFFICIENT_FUNDS"}'
-
-for provider in OLLAMA OPENAI; do
-  curl -i -X POST http://localhost:8080/demo/ai/analyse \
-    -H 'Content-Type: application/json' \
-    -H "X-AI-Provider: $provider" \
-    -d "$PAYMENT"
-done
+curl -s "$BASE/api/v1/payments/analyse" -H 'Content-Type: application/json' -d "$PAYMENT"
+curl -s "$BASE/ai/analyse" -H 'Content-Type: application/json' -H 'X-AI-Provider: OLLAMA' -d "$PAYMENT"
+curl -N "$BASE/ai/stream" -H 'Content-Type: application/json' -H 'Accept: text/event-stream' -H 'X-AI-Provider: OPENAI' -d "$PAYMENT"
 ```
 
-Illustrative response (actual wording varies):
+The direct API returns transaction ID, summary, failure reason, recommended actions and missing information. The Spring AI analysis DTO contains transaction ID, summary and failure reason. The header accepts `OPENAI` or `OLLAMA`; omission uses the configured default.
 
-```json
-{
-  "transactionId": "TXN12345",
-  "summary": "The SGD 5000 payment failed with INSUFFICIENT_FUNDS.",
-  "failureReason": "The reported error indicates insufficient funds."
-}
-```
-
-### Streaming
+### Chat memory
 
 ```bash
-curl -N -X POST http://localhost:8080/demo/ai/stream \
-  -H 'Content-Type: application/json' \
-  -H 'Accept: text/event-stream' \
-  -H 'X-AI-Provider: OLLAMA' \
-  -d "$PAYMENT"
+curl -s "$BASE/ai/chat" -H 'Content-Type: application/json' -d '{"conversationId":"demo-1","message":"Payment TXN12345 failed due to insufficient funds."}'
+curl -s "$BASE/ai/chat" -H 'Content-Type: application/json' -d '{"conversationId":"demo-1","message":"What was the failure reason?"}'
 ```
 
-Change the header to `OPENAI` to test cloud streaming. SSE fragments are not necessarily individual tokens or a validated JSON DTO.
+Omit the conversation ID to generate one. Chat history is local to the application process and is not persisted in PostgreSQL.
 
-### Conversational memory
+### Embeddings
 
 ```bash
-curl -X POST http://localhost:8080/demo/ai/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"conversationId":"investigation-001","message":"Transaction TXN12345 for SGD 5000 failed with INSUFFICIENT_FUNDS."}'
-
-curl -X POST http://localhost:8080/demo/ai/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"conversationId":"investigation-001","message":"What was the transaction amount?"}'
+curl -s "$BASE/ai/embedding/generate" -H 'Content-Type: application/json' -d '{"text":"Insufficient funds"}'
+curl -s "$BASE/ai/embedding/compare" -H 'Content-Type: application/json' -d '{"text1":"Insufficient funds","text2":"Customer does not have enough money"}'
 ```
 
-The endpoint returns `conversationId` and `response`. Reuse the ID for follow-up questions; omit it to generate a new ID. Memory is process-local, bounded to ten messages, and lost on restart. A conversation ID is not authorization.
-
-### Direct OpenAI Responses API
+### Ingest synthetic knowledge documents into PostgreSQL
 
 ```bash
-curl -X POST http://localhost:8080/demo/api/v1/payments/analyse \
-  -H 'Content-Type: application/json' \
-  -d "$PAYMENT"
+while IFS= read -r doc; do
+  curl -sS -f "$BASE/aip/knowledge/documents" -H 'Content-Type: application/json' -d "$doc"
+done <<'JSONL'
+{"id":"DOC001","category":"PAYMENTS","text":"For insufficient funds, verify available balance, earmarked amounts and transaction fees before considering retry."}
+{"id":"DOC002","category":"FX","text":"For FX booking timeout, verify FX quote ID, booking reference and downstream booking status before retry."}
+{"id":"DOC003","category":"PAYMENTS","text":"Identify duplicate payments using the idempotency key and retrieve the original transaction status."}
+{"id":"DOC004","category":"ACCOUNT","text":"Verify earmark status and use the authorized compensation workflow to release reserved funds."}
+{"id":"DOC005","category":"TECHNICAL","text":"Investigate downstream service health, circuit breakers, timeouts and message queue backlogs."}
+{"id":"DOC006","category":"RECONCILIATION","text":"Compare payment records with downstream settlement records and investigate discrepancies."}
+JSONL
+curl -s "$BASE/aip/knowledge/count"
 ```
 
-This path requests strict JSON Schema with five fields: `transactionId`, `summary`, `failureReason`, `recommendedActions`, `missingInformation`. Java replaces the action and information lists using configured rules. The Spring AI analysis path currently returns only the first three fields.
-
-## Embeddings, semantic search and RAG
-
-All embeddings use the local Ollama embedding model, regardless of the generation provider. The chat model and embedding model serve different purposes.
+### Search and RAG
 
 ```bash
-BASE=http://localhost:8080/demo
-curl -s "$BASE/ai/embedding/generate" -H 'Content-Type: application/json' \
-  -d '{"text":"Payment failed due to insufficient funds"}'
-curl -s "$BASE/ai/embedding/compare" -H 'Content-Type: application/json' \
-  -d '{"text1":"Insufficient funds","text2":"Available balance is too low"}'
+curl -s "$BASE/aip/knowledge/search" -H 'Content-Type: application/json' -d '{"query":"Customer does not have enough money","topK":3,"minSimilarity":0.3}'
+RAG='{"question":"What should I investigate for insufficient funds?","topK":3,"minSimilarity":0.3,"provider":"OLLAMA"}'
+curl -s "$BASE/aip/knowledge/ask" -H 'Content-Type: application/json' -d "$RAG"
+curl -s "$BASE/ai/rag/ask" -H 'Content-Type: application/json' -d "$RAG"
 ```
 
-The first endpoint returns `text`, `dimensions` and `embedding`; the second returns both texts and `similarity` (cosine score from -1 to 1).
+Change `provider` to `OPENAI` to use cloud generation. Retrieval continues to use the same local embedding model. `/aip/knowledge/ask` returns search results only; `/ai/rag/ask` returns question, generated answer, provider and sources. If retrieval is empty, RAG returns an insufficient-knowledge message without calling the chat model.
 
-### Ingest synthetic knowledge
+### In-memory comparison and deletion
 
 ```bash
-curl -i "$BASE/ai/knowledge/documents" -H 'Content-Type: application/json' \
-  -d '{"id":"PAY-001","category":"PAYMENTS","text":"For insufficient funds, verify available balance, earmarked amounts and transaction fees before advising a retry."}'
-curl -i "$BASE/ai/knowledge/documents" -H 'Content-Type: application/json' \
-  -d '{"id":"FX-001","category":"FX","text":"For FX booking timeout, verify downstream booking status and reference before retrying."}'
+curl -s "$BASE/ai/knowledge/documents" -H 'Content-Type: application/json' -d '{"id":"MEM001","text":"Verify available balance","category":"PAYMENTS"}'
+curl -s "$BASE/ai/knowledge/search" -H 'Content-Type: application/json' -d '{"query":"Insufficient funds","topK":3,"minSimilarity":0.3}'
 curl -s "$BASE/ai/knowledge/count"
+curl -X DELETE "$BASE/ai/knowledge/documents/MEM001"
+curl -X DELETE "$BASE/aip/knowledge/documents/DOC006"
 ```
 
-### Semantic retrieval
+The two stores are independent. In-memory ingestion does not populate PostgreSQL or the RAG knowledge base.
 
-```bash
-curl -s "$BASE/ai/knowledge/search" -H 'Content-Type: application/json' \
-  -d '{"query":"How do I investigate insufficient balance?","topK":3,"minSimilarity":0.3}'
+## PostgreSQL implementation
+
+`SemanticSearchService` maps business document IDs to deterministic UUIDs, stores original IDs and categories as metadata, and delegates ingestion/search/deletion to `PgVectorRepository`. The repository uses Spring AI VectorStore and JdbcTemplate for count. The configured table is `public.vector_store`, with 768-dimensional vectors and HNSW cosine indexing. Schema initialization is enabled for development; existing-table removal is disabled.
+
+```sql
+SELECT id, content, metadata, vector_dims(embedding) AS dimensions
+FROM public.vector_store;
+SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'vector_store';
 ```
 
-Results contain `id`, `text`, `category` and `similarity`. Search embeds the query, scans stored vectors, filters by minimum similarity, sorts descending (ID breaks ties), and returns top-K. Search accepts topK 1–100; similarity thresholds must be between -1 and 1. The threshold above is illustrative, not calibrated.
+Run SQL via `docker exec -it banking-ai-postgres psql -U banking_user -d banking_ai`. Restart the application and check `/aip/knowledge/count` to verify persistence. Re-ingest an existing ID and verify that only one row remains for that ID.
 
-### Ask a grounded question
+## Design considerations and known limitations
 
-```bash
-curl -s "$BASE/ai/rag/ask" -H 'Content-Type: application/json' \
-  -d '{"question":"What should I check before retrying a payment with insufficient funds?","topK":3,"minSimilarity":0.3,"provider":"OLLAMA"}'
-```
-
-```mermaid
-flowchart LR
-    Q[Question] --> E[Local embedding]
-    E --> S[Cosine search]
-    V[In-memory documents] --> S
-    S --> T{Relevant sources?}
-    T -->|No| N[Insufficient knowledge response]
-    T -->|Yes| P[Build prompt with source IDs]
-    P --> L[Selected chat provider]
-    L --> A[Answer and retrieved sources]
-```
-
-RAG requires a provider, topK 1–10, a nonblank question of at most 4,000 characters and a similarity threshold between -1 and 1. The response contains `question`, `answer`, `provider` and `sources`. If no documents match, no generation call is made. The prompt asks for document ID citations; citation correctness is not programmatically verified. Selecting OPENAI sends retrieved text to the cloud.
-
-```bash
-curl -i -X DELETE "$BASE/ai/knowledge/documents/PAY-001"
-```
-
-The repository is process-local, uses document IDs as keys, and loses all data on restart. Documents are embedded whole; there is no chunking, persistent vector database, metadata filtering or approximate nearest-neighbor index yet. Re-ingest documents if the embedding model changes.
-
-## Investigation rules
-
-| Error code | Recommended checks | Required information |
-|---|---|---|
-| INSUFFICIENT_FUNDS | Balance, earmarks, fees | availableBalance, earmarkedAmount, transactionFees |
-| FX_BOOKING_TIMEOUT | FX status, downstream response, verify before retry | fxQuoteId, fxBookingReference, fxBookingStatus |
-
-Unknown errors use a manual-investigation fallback on the direct path. Required fields are currently returned as missing information without checking actual field presence. Shared deterministic validation and missing-field calculation remain future work.
-
-## Observability and local measurements
-
-The custom Advisor records correlation ID, execution mode, elapsed time, status and available input/output/total token usage. The routing service logs the selected provider. Model-call success does not guarantee successful DTO conversion or business validation.
-
-The previous README reports these earlier local Ollama integration measurements (before the dynamic-routing refactor); they were not independently reproduced for this update:
-
-| Metric | Request 1 | Request 2 |
-|---|---:|---:|
-| Input tokens | 292 | 98 |
-| Output tokens | 133 | 103 |
-| Total tokens | 425 | 201 |
-| Advisor latency | 5.802 s | 2.546 s |
-| Generation throughput | 44.12 tokens/s | 44.19 tokens/s |
-| Ollama HTTP status | 200 | 200 |
-
-The second request reused 23 prompt-prefix tokens. These are individual local measurements with different prompt lengths, not a comparative benchmark or concurrency test. Earlier OpenAI synchronous and SSE tests also succeeded; the current dual-provider configuration still requires regression testing.
-
-## Testing and implementation status
-
-```bash
-mvn clean test
-curl http://localhost:8080/demo/actuator/health
-curl http://localhost:8080/demo/actuator/mappings
-```
-
-| Capability | Status |
-|---|---|
-| Direct Responses API and strict schema request | Implemented |
-| Spring AI OpenAI sync and SSE | Verified in earlier local tests |
-| Ollama sync and Advisor token monitoring | Verified before routing refactor |
-| Dual ChatModel / ChatClient configuration | Implemented in current source; runtime verification pending |
-| Strategy registry and per-request routing | Implemented; end-to-end verification pending |
-| In-memory conversation endpoint | Implemented; regression verification pending |
-| Local embeddings, cosine similarity and semantic search | Implemented; runtime verification pending |
-| RAG with provider selection and source metadata | Implemented; runtime verification pending |
-| Persistent memory, pgvector, tools and agents | Planned |
-
-Manual regression scenarios: both providers without restart; default and invalid headers; both SSE paths; same/different conversation IDs; model unavailable; malformed input; transaction ID consistency; output quality and missing-field handling. No automated coverage or production load-test results are claimed. This README was updated by source inspection; the current archive was not built or run.
-
-## Security and limitations
-
-- Use synthetic records only; never send real banking data to an unapproved model.
-- Header-based provider selection is a development mechanism, not an authorization policy. Do not automatically fall back from private inference to cloud inference.
-- Keep credentials out of Git; revoke any previously exposed keys. Restrict Actuator and Ollama network access.
-- Prompt instructions and DTO conversion do not guarantee factual accuracy or prevent prompt injection. Validate outputs and business rules independently.
-- Manual model construction does not automatically inherit all auto-configured retry and observation settings. Configure explicit timeouts, resilience and tracing before production use.
-- The direct HTTP implementation currently uses a hardcoded 120-second request timeout despite exposing a YAML timeout property.
-- Conversation memory is not shared across pods and lacks ownership enforcement. Production use requires authenticated isolation, retention controls and concurrency handling.
+- Use the same embedding model and compatible configuration for ingestion and query. Changing the chat model does not require re-embedding; changing the embedding model generally does.
+- Use thresholds between 0 and 1 for pgvector search. Current shared request DTOs allow negative values for the in-memory implementation; persistent retrieval should validate its own range.
+- Category is stored as metadata, but metadata filtering is not yet implemented.
+- Retrieved sources and prompt instructions do not guarantee factual grounding or valid citations. Post-generation validation is future work.
+- Chat memory is process-local, not tenant-isolated or durable. No production authentication or authorization is demonstrated.
+- The direct payment API uses configured investigation rules; required information should not be treated as verified missing data without checking supplied fields.
+- Only synthetic or approved non-sensitive data should be sent to cloud models. The provider header is a prototype, not an authorization mechanism.
+- Use managed secrets, restricted Actuator access, database migrations and tested connection pools for production. Automatic schema initialization is a development convenience.
+- The count SQL is tied to the configured default table name. Keep it aligned if changing schema/table configuration.
 
 ## Roadmap
 
-1. Complete dual-provider regression tests and shared structured-output/business validation.
-2. Persist embeddings in PostgreSQL/pgvector; add chunking and metadata filters.
-3. Evaluate RAG retrieval quality, citation accuracy, token budgets and prompt-injection resistance.
-4. Tool calling and Model Context Protocol (MCP) for read-only investigation tools.
-5. Agentic investigation workflows with human approval and deterministic controls.
-6. AWS Bedrock exploration, resilience, cost controls, tracing and containerized deployment.
+Metadata filtering and access control; document readers and chunking; hybrid search and reranking; RAG evaluation and citation validation; tool calling and MCP; agent workflows with human approval; resilience, security and deployment.
 
-## Author
+## Verification status
 
-Deny Eldo — Java backend and distributed systems engineering portfolio.
+PostgreSQL/pgvector dependencies, configuration, repository, dedicated controller and RAG wiring are present in the reviewed source archive. The README reflects static source inspection; an independent build and runtime test were not performed during documentation generation.

@@ -1,27 +1,47 @@
-
 spring:
   application:
     name: demo
 
+  # PostgreSQL Database Configuration
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/banking_ai}
+    username: ${DB_USERNAME:banking_user}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+
+    hikari:
+      pool-name: BankingAIConnectionPool
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+  # Spring AI Configuration
   ai:
     model:
       chat: none
+      embedding: ollama
 
     chat:
       client:
         enabled: false
 
+    # OpenAI Configuration
     openai:
       api-key: ${OPENAI_API_KEY:}
       base-url: https://api.openai.com
+
       chat:
         options:
           model: ${OPENAI_MODEL:gpt-5-mini}
           temperature: 1.0
           stream-usage: true
 
+    # Ollama Configuration
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11436}
+
       chat:
         options:
           model: ${OLLAMA_MODEL:llama3.2:3b}
@@ -31,22 +51,36 @@ spring:
         options:
           model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
 
+    # PostgreSQL Vector Store Configuration
+    vectorstore:
+      pgvector:
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
+        dimensions: 768
+        initialize-schema: true
+        remove-existing-vector-store-table: false
+        schema-name: public
+        table-name: vector_store
 
+# Web Server Configuration
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
   servlet:
     context-path: /demo
 
+# Application AI Provider Configuration
 app:
   ai:
-    default-provider: OLLAMA
+    default-provider: ${AI_DEFAULT_PROVIDER:OLLAMA}
 
+# Direct OpenAI Responses API Configuration
 open-api-client:
   key: ${OPENAI_API_KEY}
   model: ${OPENAI_MODEL:gpt-5-mini}
   url: https://api.openai.com/v1/responses
   timeout: 120
 
+# Payment Investigation Business Rules
 payment-investigation:
   failure-types:
 
@@ -55,6 +89,7 @@ payment-investigation:
         - Verify available account balance
         - Check existing earmarked amounts
         - Verify applicable transaction fees
+
       required-information:
         - availableBalance
         - earmarkedAmount
@@ -65,20 +100,29 @@ payment-investigation:
         - Verify FX booking status
         - Check downstream response
         - Confirm booking status before retry
+
       required-information:
         - fxQuoteId
         - fxBookingReference
         - fxBookingStatus
 
+# Actuator Configuration
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,mappings
+        include: health,info,mappings,metrics
 
+  endpoint:
+    health:
+      show-details: never
+
+# Logging Configuration
 logging:
   level:
     root: INFO
     com.example.demo: INFO
     com.example.demo.advisor.AiObservabilityAdvisor: INFO
-    org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor: OFF
+    org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor: "OFF"
+    com.zaxxer.hikari: INFO
+    org.springframework.ai.vectorstore.pgvector: INFO

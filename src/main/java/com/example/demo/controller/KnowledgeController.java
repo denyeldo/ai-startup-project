@@ -3,7 +3,7 @@ package com.example.demo.controller;
 import com.example.demo.dto.DocumentRequest;
 import com.example.demo.dto.SearchRequest;
 import com.example.demo.dto.SearchResult;
-import com.example.demo.service.SemanticSearchService;
+import com.example.demo.service.InMemorySemanticSearchService;
 
 import jakarta.validation.Valid;
 
@@ -17,10 +17,10 @@ import java.util.Map;
 @RequestMapping("/ai/knowledge")
 public class KnowledgeController {
 
-    private final SemanticSearchService searchService;
+    private final InMemorySemanticSearchService searchService;
 
     public KnowledgeController(
-            SemanticSearchService searchService) {
+            InMemorySemanticSearchService searchService) {
         this.searchService = searchService;
     }
 
