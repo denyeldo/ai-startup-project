@@ -2,7 +2,7 @@
 
 A Java backend portfolio project demonstrating generative AI integration for synthetic banking payment investigation, semantic knowledge retrieval and retrieval-augmented generation (RAG). This is a learning prototype, not a production banking system.
 
-**Current milestone:** Day 6.5 — PostgreSQL-backed metadata filtering and manual RAG.
+**Current milestone:** Day 6.6 — Manual and advisor-based RAG with PostgreSQL metadata filtering.
 
 ## Technology stack
 
@@ -30,7 +30,8 @@ A Java backend portfolio project demonstrating generative AI integration for syn
 - Dynamic metadata filtering with Spring AI FilterExpressionBuilder and database-side similarity search.
 - Metadata-aware ingestion with tenant, country, department, category, version, status and classification.
 - Manual RAG pipeline with ACTIVE-only retrieval, document IDs, source metadata and configurable retrieval threshold.
-- Empty retrieval short-circuit without a generative model call.
+- Manual RAG empty retrieval short-circuit without a generative model call.
+- Advisor-based RAG using QuestionAnswerAdvisor, automatic prompt augmentation and retrieved source extraction from ChatClientResponse context.
 - AI observability advisor and Actuator health, mappings and metrics.
 
 ## Architecture
@@ -44,6 +45,12 @@ flowchart TD
     A --> F[PgVectorKnowledgeController]
     A --> G[RagController]
     A --> H[EmbeddingController]
+    A --> AR[AdvisorRagController]
+    AR --> AS[AdvisorRagService]
+    AS --> J
+    AS --> QA[QuestionAnswerAdvisor]
+    QA --> T
+    AS --> W
     B --> I[AiChatClient]
     I --> J[AiProviderFactory]
     J --> K[OpenAI strategy]
@@ -186,7 +193,8 @@ All paths below are relative to `/demo`.
 | GET | /aip/knowledge/count | PostgreSQL count |
 | DELETE | /aip/knowledge/documents/{id} | PostgreSQL deletion |
 | POST | /aip/knowledge/ask | Retrieval only, using RagRequest |
-| POST | /ai/rag/ask | Full PostgreSQL-backed RAG, ACTIVE-only |
+| POST | /ai/rag/ask | Manual PostgreSQL-backed RAG, ACTIVE-only |
+| POST | /ai/rag/advisor/ask | QuestionAnswerAdvisor RAG, ACTIVE-only |
 | GET | /actuator/health | Health |
 | GET | /actuator/info | Application information |
 | GET | /actuator/mappings | Endpoint mappings |
@@ -272,6 +280,47 @@ If no matching documents exist, the response contains `sources: []` and the mess
 
 **Migration:** Existing documents without status metadata are excluded from ACTIVE-only RAG. Re-ingest them with the correct metadata; do not blindly mark historical policies active. Existing in-memory documents are unaffected.
 
+### Advisor-based RAG (Day 6.6)
+
+The Maven dependency `org.springframework.ai:spring-ai-advisors-vector-store` is managed by the existing Spring AI 1.1.0 BOM. `AdvisorRagController` exposes a separate endpoint, and `AdvisorRagService` reuses the existing `RagRequest`, `RagResponse`, `MetadataFilterUtil`, `SearchResult`, `VectorStore` and provider factory. No additional database or embedding model is required.
+
+```bash
+curl -sS "$BASE/ai/rag/advisor/ask" -H 'Content-Type: application/json' -d "$RAG"
+```
+
+The service builds a request-specific `SearchRequest` with topK, similarity threshold and metadata expression, forcing status ACTIVE. It constructs `QuestionAnswerAdvisor` with order 100 and selects the requested ChatClient through the provider factory. The advisor retrieves documents and augments the prompt automatically. The service reads `QuestionAnswerAdvisor.RETRIEVED_DOCUMENTS` from `ChatClientResponse.context()` and maps the documents to source DTOs without a second retrieval.
+
+| Capability | Manual RAG | Advisor RAG |
+|---|---|---|
+| Retrieval | SemanticSearchService / PgVectorRepository | QuestionAnswerAdvisor / VectorStore |
+| Prompt augmentation | Explicit context with document IDs | Built-in advisor template |
+| Metadata filters | Request-specific, ACTIVE enforced | Request-specific, ACTIVE enforced |
+| Sources | Direct retrieval results | Advisor response context |
+| Empty retrieval | Skips generative call | Checks after generative call |
+| Citation validation | Not implemented | Not implemented |
+
+The advisor endpoint returns the same insufficient-knowledge message and empty sources when no documents are retrieved, but **the generative call has already occurred**. This is a deliberate comparison with manual RAG, not a pre-generation guard. Source metadata returned by the API is not proof that the model cited or used each document.
+
+#### Compare latency and empty retrieval
+
+```bash
+for path in ai/rag/ask ai/rag/advisor/ask; do
+  curl -sS -o "${path//\//-}.json" -w "$path: %{time_total}s\n" \
+    "$BASE/$path" -H 'Content-Type: application/json' -d "$RAG"
+done
+EMPTY_RAG='{"question":"Insufficient funds procedure","topK":3,"minSimilarity":0.3,"provider":"OLLAMA","filters":{"tenantId":"BANK001","country":"UK"}}'
+for path in ai/rag/ask ai/rag/advisor/ask; do
+  curl -sS "$BASE/$path" -H 'Content-Type: application/json' -d "$EMPTY_RAG"
+  echo
+done
+```
+
+Warm up the model, repeat measurements and compare response time, token usage in observability logs, source IDs and empty-retrieval behavior. No benchmark results are claimed here. Change the provider to OPENAI to test cloud generation with the same local embeddings; use synthetic data only.
+
+### Postman
+
+Import `postman/GenAI.postman_collection.json` into Postman. Use the API reference above for the current routes and configure the local base URL and any required request variables. Do not store API keys in exported collections.
+
 ### In-memory comparison and deletion
 
 ```bash
@@ -301,6 +350,8 @@ Run SQL via `docker exec -it banking-ai-postgres psql -U banking_user -d banking
 
 ## Design considerations and known limitations
 
+- Standard advisor RAG invokes the generative model before checking empty sources; retain manual RAG for strict no-generation-on-empty requirements.
+
 - Use the same embedding model and compatible configuration for ingestion and query. Changing the chat model does not require re-embedding; changing the embedding model generally does.
 - Use thresholds between 0 and 1 for pgvector search. The dedicated PgSearchRequest and RagRequest declare a 0–1 threshold range.
 - Metadata filters are caller-supplied search criteria, not authorization. Tenant isolation, authenticated permissions and database access controls are not implemented. Count, deletion and ingestion are not tenant-scoped.
@@ -314,8 +365,8 @@ Run SQL via `docker exec -it banking-ai-postgres psql -U banking_user -d banking
 
 ## Roadmap
 
-QuestionAnswerAdvisor; authenticated access control; document readers and chunking; hybrid search and reranking; RAG evaluation and citation validation; tool calling and MCP; agent workflows with human approval; resilience, security and deployment.
+Document ingestion and chunking (Day 7); authenticated access control; hybrid search and reranking; RAG evaluation and citation validation; tool calling and MCP; agent workflows with human approval; resilience, security and deployment.
 
 ## Verification status
 
-PostgreSQL/pgvector dependencies, configuration, metadata DTOs, dynamic filter builder, repository, dedicated controller and ACTIVE-only RAG wiring are present in Archive(3).zip. The README reflects static source inspection; an independent build and runtime test were not performed during documentation generation.
+PostgreSQL/pgvector configuration, metadata filtering, manual RAG, AdvisorRagService, AdvisorRagController and the vector-store advisor Maven dependency are present in the latest source archive (Archive(4).zip). The README reflects static source inspection; an independent build and runtime test were not performed during documentation generation.

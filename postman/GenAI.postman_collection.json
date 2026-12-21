@@ -468,7 +468,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"id\":\"DOC001\",\"category\":\"PAYMENTS\",\"text\":\"When a payment fails due to insufficient funds, verify the available account balance, existing earmarked amounts and applicable transaction fees. Confirm sufficient funds before considering a retry.\"}&{\"id\":\"DOC002\",\"category\":\"FX\",\"text\":\"When an FX booking times out, verify the FX quote ID, booking reference and downstream booking status. Do not retry until the original booking outcome has been confirmed.\"}&{\"id\":\"DOC003\",\"category\":\"PAYMENTS\",\"text\":\"Duplicate payment requests must be identified using the idempotency key. Retrieve the original transaction status before accepting another payment instruction.\"}&{\"id\":\"DOC004\",\"category\":\"ACCOUNT\",\"text\":\"When a payment fails after funds have been earmarked, verify the earmark status and initiate the appropriate authorized compensation workflow to release reserved funds.\"}&{\"id\":\"DOC005\",\"category\":\"TECHNICAL\",\"text\":\"When a downstream payment service is unavailable, investigate service health, circuit breaker status, request timeouts and message queue backlogs.\"}&{\"id\":\"DOC006\",\"category\":\"RECONCILIATION\",\"text\":\"End-of-day reconciliation compares payment transaction records with downstream settlement records. Investigate discrepancies, missing transactions and inconsistent final statuses.\"}",
+          "raw": "{\n  \"id\": \"DOC101\",\n  \"text\": \"For insufficient funds, verify available balance, earmarked amounts and transaction fees. Confirm sufficient funds before considering a retry.\",\n  \"category\": \"PAYMENTS\",\n  \"metadata\": {\n    \"tenantId\": \"BANK001\",\n    \"country\": \"SG\",\n    \"department\": \"PRIVATE_WEALTH\",\n    \"version\": 2,\n    \"status\": \"ACTIVE\",\n    \"classification\": \"INTERNAL\"\n  }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -513,7 +513,7 @@
           }
         },
         "url": {
-          "raw": "http://localhost:8080/demo/ai/knowledge/documents",
+          "raw": "http://localhost:8080/demo/aip/knowledge/documents",
           "protocol": "http",
           "host": [
             "localhost"
@@ -521,7 +521,7 @@
           "port": "8080",
           "path": [
             "demo",
-            "ai",
+            "aip",
             "knowledge",
             "documents"
           ]
@@ -542,7 +542,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n    \"query\": \"Customer does not have enough money\",\n    \"topK\": 3,\n    \"minSimilarity\": 0.3\n  }",
+          "raw": "{\n  \"query\": \"Payment failed due to insufficient funds\",\n  \"topK\": 5,\n  \"minSimilarity\": 0.3,\n  \"filters\": {\n    \"tenantId\": \"BANK001\",\n    \"category\": \"PAYMENTS\",\n    \"country\": \"SG\",\n    \"department\": \"PRIVATE_WEALTH\",\n    \"status\": \"ACTIVE\"\n  }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -550,7 +550,7 @@
           }
         },
         "url": {
-          "raw": "http://localhost:8080/demo/ai/knowledge/search",
+          "raw": "http://localhost:8080/demo/aip/knowledge/search",
           "protocol": "http",
           "host": [
             "localhost"
@@ -558,7 +558,7 @@
           "port": "8080",
           "path": [
             "demo",
-            "ai",
+            "aip",
             "knowledge",
             "search"
           ]
@@ -579,7 +579,116 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n    \"question\": \"What should I investigate when a customer has insufficient funds?\",\n    \"topK\": 3,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\"\n  }",
+          "raw": "{\n    \"question\": \"What should I investigate when a payment fails due to insufficient funds?\",\n    \"topK\": 5,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\",\n    \"filters\": {\n      \"tenantId\": \"BANK001\",\n      \"category\": \"PAYMENTS\",\n      \"country\": \"SG\",\n      \"department\": \"PRIVATE_WEALTH\",\n      \"status\": \"ACTIVE\"\n    }\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/aip/knowledge/ask",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "aip",
+            "knowledge",
+            "ask"
+          ]
+        },
+        "description": "Generated from cURL: curl -s -X POST \\\n  http://localhost:8080/demo/ai/rag/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"question\": \"What should I investigate when a customer has insufficient funds?\",\n    \"topK\": 3,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\"\n  }' | jq"
+      },
+      "response": []
+    },
+    {
+      "name": "http://localhost:8080/demo/ai/rag/ask",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"What should I investigate when a customer does not have enough money to transfer?\",\n  \"topK\": 3,\n  \"minSimilarity\": 0.45,\n  \"provider\": \"OLLAMA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/rag/ask",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "rag",
+            "ask"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "RAG ADVISOR ASK",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"question\": \"What should I investigate when a payment fails due to insufficient funds?\",\n    \"topK\": 5,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\",\n    \"filters\": {\n      \"tenantId\": \"BANK001\",\n      \"category\": \"PAYMENTS\",\n      \"country\": \"SG\",\n      \"department\": \"PRIVATE_WEALTH\",\n      \"status\": \"ACTIVE\"\n    }\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/rag/advisor/ask",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "rag",
+            "advisor",
+            "ask"
+          ]
+        },
+        "description": "Generated from cURL: curl -s -X POST \\\n  http://localhost:8080/demo/ai/rag/advisor/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"question\": \"What should I investigate when a payment fails due to insufficient funds?\",\n    \"topK\": 5,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\",\n    \"filters\": {\n      \"tenantId\": \"BANK001\",\n      \"category\": \"PAYMENTS\",\n      \"country\": \"SG\",\n      \"department\": \"PRIVATE_WEALTH\",\n      \"status\": \"ACTIVE\"\n    }\n  }' | jq"
+      },
+      "response": []
+    },
+    {
+      "name": "Manual RAG performance",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"question\": \"What is the insufficient funds procedure?\",\n    \"topK\": 5,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\",\n    \"filters\": {\n      \"tenantId\": \"BANK001\",\n      \"country\": \"SG\",\n      \"department\": \"PRIVATE_WEALTH\"\n    }\n  }",
           "options": {
             "raw": {
               "language": "json"
@@ -600,7 +709,45 @@
             "ask"
           ]
         },
-        "description": "Generated from cURL: curl -s -X POST \\\n  http://localhost:8080/demo/ai/rag/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"question\": \"What should I investigate when a customer has insufficient funds?\",\n    \"topK\": 3,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\"\n  }' | jq"
+        "description": "Generated from cURL: curl -s -o manual-rag.json \\\n  -w '\\nTotal time: %{time_total}s\\n' \\\n  -X POST \\\n  http://localhost:8080/demo/ai/rag/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"question\": \"What is the insufficient funds procedure?\",\n    \"topK\": 5,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\",\n    \"filters\": {\n      \"tenantId\": \"BANK001\",\n      \"country\": \"SG\",\n      \"department\": \"PRIVATE_WEALTH\"\n    }\n  }'"
+      },
+      "response": []
+    },
+    {
+      "name": "Advisor RAG performance",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"question\": \"What is the insufficient funds procedure?\",\n    \"topK\": 5,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\",\n    \"filters\": {\n      \"tenantId\": \"BANK001\",\n      \"country\": \"SG\",\n      \"department\": \"PRIVATE_WEALTH\"\n    }\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:8080/demo/ai/rag/advisor/ask",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "demo",
+            "ai",
+            "rag",
+            "advisor",
+            "ask"
+          ]
+        },
+        "description": "Generated from cURL: curl -s -o advisor-rag.json \\\n  -w '\\nTotal time: %{time_total}s\\n' \\\n  -X POST \\\n  http://localhost:8080/demo/ai/rag/advisor/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"question\": \"What is the insufficient funds procedure?\",\n    \"topK\": 5,\n    \"minSimilarity\": 0.3,\n    \"provider\": \"OLLAMA\",\n    \"filters\": {\n      \"tenantId\": \"BANK001\",\n      \"country\": \"SG\",\n      \"department\": \"PRIVATE_WEALTH\"\n    }\n  }'"
       },
       "response": []
     }
