@@ -1,8 +1,10 @@
 package com.example.demo.service;
 
-import com.example.demo.dto.DocumentRequest;
-import com.example.demo.dto.SearchRequest;
+import com.example.demo.dto.DocumentMetadata;
+import com.example.demo.dto.PgDocumentRequest;
+import com.example.demo.dto.PgSearchRequest;
 import com.example.demo.dto.SearchResult;
+
 import com.example.demo.repo.PgVectorRepository;
 import com.example.demo.util.DocumentIdUtil;
 
@@ -23,15 +25,24 @@ public class SemanticSearchService {
         this.vectorRepository = vectorRepository;
     }
 
-    public void ingest(DocumentRequest request) {
+    public void ingest(PgDocumentRequest request) {
 
         String uuid = DocumentIdUtil.toUuid(
                 request.id()
         );
 
+        DocumentMetadata attributes =
+                request.metadata();
+
         Map<String, Object> metadata = Map.of(
                 "documentId", request.id(),
-                "category", request.category()
+                "category", request.category(),
+                "tenantId", attributes.tenantId(),
+                "country", attributes.country(),
+                "department", attributes.department(),
+                "version", attributes.version(),
+                "status", attributes.status(),
+                "classification", attributes.classification()
         );
 
         Document document = new Document(
@@ -44,17 +55,19 @@ public class SemanticSearchService {
     }
 
     public List<SearchResult> search(
-            SearchRequest request) {
+            PgSearchRequest request) {
 
         List<Document> documents =
                 vectorRepository.search(
                         request.query(),
                         request.topK(),
-                        request.minSimilarity()
+                        request.minSimilarity(),
+                        request.filters()
                 );
 
         return documents.stream()
                 .map(document -> new SearchResult(
+
                         (String) document.getMetadata()
                                 .get("documentId"),
 
@@ -63,7 +76,9 @@ public class SemanticSearchService {
                         (String) document.getMetadata()
                                 .get("category"),
 
-                        document.getScore()
+                        document.getScore(),
+
+                        document.getMetadata()
                 ))
                 .toList();
     }

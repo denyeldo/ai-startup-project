@@ -1,8 +1,13 @@
 package com.example.demo.repo;
 
+import com.example.demo.dto.MetadataFilter;
+import com.example.demo.util.MetadataFilterUtil;
+
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.Filter;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -12,6 +17,7 @@ import java.util.List;
 public class PgVectorRepository {
 
     private final VectorStore vectorStore;
+
     private final JdbcTemplate jdbcTemplate;
 
     public PgVectorRepository(
@@ -30,17 +36,38 @@ public class PgVectorRepository {
     public List<Document> search(
             String query,
             int topK,
-            double minSimilarity) {
+            double minSimilarity,
+            MetadataFilter filters) {
 
-        SearchRequest searchRequest =
+        SearchRequest.Builder builder =
                 SearchRequest.builder()
                         .query(query)
                         .topK(topK)
-                        .similarityThreshold(minSimilarity)
-                        .build();
+                        .similarityThreshold(minSimilarity);
+
+        Filter.Expression expression =
+                MetadataFilterUtil.build(filters);
+
+        if (expression != null) {
+
+            builder.filterExpression(expression);
+        }
 
         return vectorStore.similaritySearch(
-                searchRequest
+                builder.build()
+        );
+    }
+
+    public List<Document> search(
+            String query,
+            int topK,
+            double minSimilarity) {
+
+        return search(
+                query,
+                topK,
+                minSimilarity,
+                null
         );
     }
 

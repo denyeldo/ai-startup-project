@@ -1,8 +1,14 @@
 package com.example.demo.controller;
 
-import com.example.demo.dto.*;
+import com.example.demo.dto.PgDocumentRequest;
+import com.example.demo.dto.PgSearchRequest;
+import com.example.demo.dto.RagRequest;
+import com.example.demo.dto.SearchResult;
+
 import com.example.demo.service.SemanticSearchService;
+
 import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,20 +23,21 @@ public class PgVectorKnowledgeController {
 
     public PgVectorKnowledgeController(
             SemanticSearchService searchService) {
+
         this.searchService = searchService;
     }
 
     @PostMapping("/documents")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void ingest(
-            @Valid @RequestBody DocumentRequest request) {
+            @Valid @RequestBody PgDocumentRequest request) {
 
         searchService.ingest(request);
     }
 
     @PostMapping("/search")
     public List<SearchResult> search(
-            @Valid @RequestBody SearchRequest request) {
+            @Valid @RequestBody PgSearchRequest request) {
 
         return searchService.search(request);
     }
@@ -38,7 +45,10 @@ public class PgVectorKnowledgeController {
     @GetMapping("/count")
     public Map<String, Integer> count() {
 
-        return Map.of("count", searchService.count());
+        return Map.of(
+                "count",
+                searchService.count()
+        );
     }
 
     @DeleteMapping("/documents/{id}")
@@ -51,12 +61,15 @@ public class PgVectorKnowledgeController {
     @PostMapping("/ask")
     public List<SearchResult> ask(
             @Valid @RequestBody RagRequest request) {
-        SearchRequest searchRequest =
-                new SearchRequest(
+
+        PgSearchRequest searchRequest =
+                new PgSearchRequest(
                         request.question(),
                         request.topK(),
-                        request.minSimilarity()
+                        request.minSimilarity(),
+                        request.filters()
                 );
+
         return searchService.search(searchRequest);
     }
 }
