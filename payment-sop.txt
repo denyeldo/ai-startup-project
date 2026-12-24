@@ -1,0 +1,27 @@
+PAYMENT INVESTIGATION STANDARD OPERATING PROCEDURE
+
+SECTION 1: INSUFFICIENT FUNDS
+
+Verify the available account balance.
+Check existing earmarked amounts.
+Verify applicable transaction fees.
+Confirm sufficient funds before considering a retry.
+
+SECTION 2: FX BOOKING TIMEOUT
+
+Retrieve the FX quote ID.
+Verify the FX booking reference.
+Check the downstream booking status.
+Never retry without confirming the original booking status.
+
+SECTION 3: EARMARK REVERSAL
+
+Verify the original earmark reference.
+Check whether the earmark remains active.
+Release the earmark only after authorized verification.
+
+SECTION 4: PAYMENT RECONCILIATION
+
+Compare payment records with downstream settlement records.
+Identify discrepancies in transaction status and amount.
+Escalate unresolved discrepancies to the operations team.

@@ -114,6 +114,18 @@
 			<artifactId>spring-ai-advisors-vector-store</artifactId>
 		</dependency>
 
+		<!-- PDF document reader -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-pdf-document-reader</artifactId>
+		</dependency>
+
+		<!-- Apache Tika document reader -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-tika-document-reader</artifactId>
+		</dependency>
+
 	</dependencies>
 
 	<build>
