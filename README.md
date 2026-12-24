@@ -2,7 +2,7 @@
 
 A Java backend portfolio project demonstrating generative AI integration for synthetic banking payment investigation, semantic knowledge retrieval and retrieval-augmented generation (RAG). This is a learning prototype, not a production banking system.
 
-**Current milestone:** Day 6.6 — Manual and advisor-based RAG with PostgreSQL metadata filtering.
+**Current milestone:** Document lifecycle management, advisor-based RAG and recoverable ingestion.
 
 ## Technology stack
 
@@ -10,7 +10,7 @@ A Java backend portfolio project demonstrating generative AI integration for syn
 |---|---|
 | Backend | Java 21, Spring Boot 3.5.8, Maven |
 | AI framework | Spring AI 1.1.0 |
-| Chat models | OpenAI (gpt-5-mini), Ollama (llama3.2:3b) |
+| Chat models | OpenAI (gpt-5-mini), Ollama (llama3.2) |
 | Embeddings | Ollama nomic-embed-text, 768 dimensions |
 | Persistent vector store | PostgreSQL, pgvector, HNSW, cosine distance |
 | Database access | Spring JDBC, HikariCP |
@@ -30,9 +30,14 @@ A Java backend portfolio project demonstrating generative AI integration for syn
 - Dynamic metadata filtering with Spring AI FilterExpressionBuilder and database-side similarity search.
 - Metadata-aware ingestion with tenant, country, department, category, version, status and classification.
 - Manual RAG pipeline with ACTIVE-only retrieval, document IDs, source metadata and configurable retrieval threshold.
-- Manual RAG empty retrieval short-circuit without a generative model call.
-- Advisor-based RAG using QuestionAnswerAdvisor, automatic prompt augmentation and retrieved source extraction from ChatClientResponse context.
+- Empty retrieval short-circuit without a generative model call.
 - AI observability advisor and Actuator health, mappings and metrics.
+
+- Advisor-based RAG using `QuestionAnswerAdvisor`, with retrieved source metadata.
+- PDF, TXT and DOCX ingestion, token-based chunking and preview.
+- SHA-256 duplicate detection, tenant/document/version registry and attempt-specific chunk identifiers.
+- Transactional activation with pessimistic locking, version ordering and chunk-count validation.
+- Bounded manual recovery, processing deadlines and scheduled cleanup of obsolete draft chunks.
 
 ## Architecture
 
@@ -45,12 +50,15 @@ flowchart TD
     A --> F[PgVectorKnowledgeController]
     A --> G[RagController]
     A --> H[EmbeddingController]
-    A --> AR[AdvisorRagController]
-    AR --> AS[AdvisorRagService]
-    AS --> J
-    AS --> QA[QuestionAnswerAdvisor]
-    QA --> T
-    AS --> W
+    A --> AA[Advisor RAG]
+    AA --> T
+    AA --> J
+    A --> AB[Document lifecycle APIs]
+    AB --> AC[Reader and token splitter]
+    AC --> T
+    AB --> AD[Registry and activation repositories]
+    AD --> U
+    AE[Recovery scheduler] --> AD
     B --> I[AiChatClient]
     I --> J[AiProviderFactory]
     J --> K[OpenAI strategy]
@@ -83,7 +91,7 @@ src/main/java/com/example/demo/
   dto/          Request and response records
   enums/        AI provider selection
   factory/      Provider strategy registry
-  repo/         In-memory and pgvector repositories
+  repo/         Vector, document registry, master and attempt repositories
   service/      Payment, embedding, search and RAG services
   stratergy/    OpenAI and Ollama strategies (current package spelling)
   util/         Cosine similarity, deterministic UUIDs and metadata filter builder
@@ -126,7 +134,7 @@ In another terminal:
 
 ```bash
 export OLLAMA_HOST=127.0.0.1:11436
-ollama pull llama3.2:3b
+ollama pull llama3.2
 ollama pull nomic-embed-text
 curl http://localhost:11436/api/tags
 ```
@@ -149,12 +157,12 @@ Use your actual credentials; never commit them. Set these variables in both Inte
 | DB_USERNAME | banking_user |
 | OPENAI_MODEL | gpt-5-mini |
 | OLLAMA_BASE_URL | http://localhost:11436 |
-| OLLAMA_MODEL | llama3.2:3b |
+| OLLAMA_MODEL | llama3.2 |
 | OLLAMA_EMBEDDING_MODEL | nomic-embed-text |
 | AI_DEFAULT_PROVIDER | OLLAMA |
 | SERVER_PORT | 8080 |
 
-### 4. Build and run
+### 4. Build and run (after provisioning tables in step 5)
 
 ```bash
 mvn clean install
@@ -171,6 +179,48 @@ curl "$BASE/actuator/health"
 ### Troubleshooting
 
 If Maven context tests fail with `Failed to obtain JDBC Connection` or SCRAM authentication reports no password, set `DB_PASSWORD` in the Maven runner as well as the application runner. The current YAML defaults an absent DB_PASSWORD to an empty string. Check Docker and database readiness before rebuilding. Do not skip tests as a permanent fix.
+
+### 5. Provision document lifecycle tables
+
+The archive does not include SQL migrations for `document_master` and `document_registry`. Spring AI initializes `vector_store` only. Apply the following **suggested development schema**, derived from repository SQL, before starting the application (or migrate existing tables separately). This schema is not an original project file and has not been runtime-tested.
+
+```sql
+CREATE TABLE IF NOT EXISTS document_master (
+    tenant_id text NOT NULL,
+    document_id text NOT NULL,
+    PRIMARY KEY (tenant_id, document_id)
+);
+CREATE TABLE IF NOT EXISTS document_registry (
+    id uuid PRIMARY KEY,
+    tenant_id text NOT NULL,
+    document_id text NOT NULL,
+    version integer NOT NULL CHECK (version >= 1),
+    filename text NOT NULL,
+    category text NOT NULL,
+    country text NOT NULL,
+    department text NOT NULL,
+    classification text NOT NULL,
+    content_hash text NOT NULL,
+    ingestion_status text NOT NULL CHECK (ingestion_status IN ('PROCESSING','COMPLETED','FAILED')),
+    document_status text NOT NULL CHECK (document_status IN ('DRAFT','ACTIVE','EXPIRED')),
+    chunk_count integer NOT NULL DEFAULT 0,
+    error_message text,
+    attempt_id uuid,
+    retry_count integer NOT NULL DEFAULT 0,
+    max_retries integer NOT NULL DEFAULT 3,
+    last_retry_at timestamptz,
+    processing_started_at timestamptz,
+    processing_deadline timestamptz,
+    created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, document_id, version)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_document_active
+ON document_registry (tenant_id, document_id)
+WHERE document_status = 'ACTIVE';
+```
+
+Run this SQL in the `banking_ai` database using psql. The partial unique index is a recommended additional safeguard. Do not add a master-table foreign key without changing ingestion: the current code creates the master row during activation.
 
 ## API reference
 
@@ -193,8 +243,12 @@ All paths below are relative to `/demo`.
 | GET | /aip/knowledge/count | PostgreSQL count |
 | DELETE | /aip/knowledge/documents/{id} | PostgreSQL deletion |
 | POST | /aip/knowledge/ask | Retrieval only, using RagRequest |
-| POST | /ai/rag/ask | Manual PostgreSQL-backed RAG, ACTIVE-only |
-| POST | /ai/rag/advisor/ask | QuestionAnswerAdvisor RAG, ACTIVE-only |
+| POST | /ai/rag/ask | Full PostgreSQL-backed RAG, ACTIVE-only |
+| POST | /ai/rag/advisor/ask | Advisor-based RAG |
+| POST | /ai/documents/preview | Multipart file parsing and chunk preview |
+| POST | /ai/documents/ingest | Versioned multipart ingestion |
+| POST | /ai/documents/activate | Activate completed draft version |
+| POST | /ai/documents/recover | Retry failed draft with original file |
 | GET | /actuator/health | Health |
 | GET | /actuator/info | Application information |
 | GET | /actuator/mappings | Endpoint mappings |
@@ -280,47 +334,6 @@ If no matching documents exist, the response contains `sources: []` and the mess
 
 **Migration:** Existing documents without status metadata are excluded from ACTIVE-only RAG. Re-ingest them with the correct metadata; do not blindly mark historical policies active. Existing in-memory documents are unaffected.
 
-### Advisor-based RAG (Day 6.6)
-
-The Maven dependency `org.springframework.ai:spring-ai-advisors-vector-store` is managed by the existing Spring AI 1.1.0 BOM. `AdvisorRagController` exposes a separate endpoint, and `AdvisorRagService` reuses the existing `RagRequest`, `RagResponse`, `MetadataFilterUtil`, `SearchResult`, `VectorStore` and provider factory. No additional database or embedding model is required.
-
-```bash
-curl -sS "$BASE/ai/rag/advisor/ask" -H 'Content-Type: application/json' -d "$RAG"
-```
-
-The service builds a request-specific `SearchRequest` with topK, similarity threshold and metadata expression, forcing status ACTIVE. It constructs `QuestionAnswerAdvisor` with order 100 and selects the requested ChatClient through the provider factory. The advisor retrieves documents and augments the prompt automatically. The service reads `QuestionAnswerAdvisor.RETRIEVED_DOCUMENTS` from `ChatClientResponse.context()` and maps the documents to source DTOs without a second retrieval.
-
-| Capability | Manual RAG | Advisor RAG |
-|---|---|---|
-| Retrieval | SemanticSearchService / PgVectorRepository | QuestionAnswerAdvisor / VectorStore |
-| Prompt augmentation | Explicit context with document IDs | Built-in advisor template |
-| Metadata filters | Request-specific, ACTIVE enforced | Request-specific, ACTIVE enforced |
-| Sources | Direct retrieval results | Advisor response context |
-| Empty retrieval | Skips generative call | Checks after generative call |
-| Citation validation | Not implemented | Not implemented |
-
-The advisor endpoint returns the same insufficient-knowledge message and empty sources when no documents are retrieved, but **the generative call has already occurred**. This is a deliberate comparison with manual RAG, not a pre-generation guard. Source metadata returned by the API is not proof that the model cited or used each document.
-
-#### Compare latency and empty retrieval
-
-```bash
-for path in ai/rag/ask ai/rag/advisor/ask; do
-  curl -sS -o "${path//\//-}.json" -w "$path: %{time_total}s\n" \
-    "$BASE/$path" -H 'Content-Type: application/json' -d "$RAG"
-done
-EMPTY_RAG='{"question":"Insufficient funds procedure","topK":3,"minSimilarity":0.3,"provider":"OLLAMA","filters":{"tenantId":"BANK001","country":"UK"}}'
-for path in ai/rag/ask ai/rag/advisor/ask; do
-  curl -sS "$BASE/$path" -H 'Content-Type: application/json' -d "$EMPTY_RAG"
-  echo
-done
-```
-
-Warm up the model, repeat measurements and compare response time, token usage in observability logs, source IDs and empty-retrieval behavior. No benchmark results are claimed here. Change the provider to OPENAI to test cloud generation with the same local embeddings; use synthetic data only.
-
-### Postman
-
-Import `postman/GenAI.postman_collection.json` into Postman. Use the API reference above for the current routes and configure the local base URL and any required request variables. Do not store API keys in exported collections.
-
 ### In-memory comparison and deletion
 
 ```bash
@@ -332,6 +345,92 @@ curl -X DELETE "$BASE/aip/knowledge/documents/DOC106"
 ```
 
 The two stores are independent. In-memory ingestion does not populate PostgreSQL or the RAG knowledge base.
+
+## Document lifecycle and recovery
+
+```mermaid
+flowchart LR
+    A[Upload and hash] --> B[Register PROCESSING / DRAFT]
+    B --> C[Read and split]
+    C --> D[Embed and persist draft chunks]
+    D --> E[COMPLETED / DRAFT]
+    E --> F[Transactional activation]
+    F --> G[COMPLETED / ACTIVE]
+    F --> H[Expire previous active version]
+    B -. failure or timeout .-> I[FAILED / DRAFT]
+    D -. failure .-> I
+    I --> J[Manual recovery with original file]
+    J --> B
+```
+
+Ingestion and publication are separate operations. File uploads are limited to 10 MB (12 MB total multipart request). PDF is read page-by-page, TXT uses TextReader and DOCX uses Tika. The splitter targets 400 tokens, with minimum chunk size 100 characters, minimum embedding length 20, maximum 10,000 chunks and separator retention.
+
+Each registry version is uniquely identified by tenant ID, document ID and version. Identical completed submissions return `duplicate: true`; changed content or metadata, concurrent processing and failed versions are rejected as conflicts. Failed versions must use recovery. Chunks include registry ID, attempt ID, original document metadata, chunk index, total chunks and DRAFT status. Their deterministic UUIDs are derived from registry ID, attempt ID and chunk index.
+
+Activation uses a master-row `SELECT ... FOR UPDATE` lock within a Spring transaction. It requires completed ingestion, validates chunk counts, rejects older versions and expires the previous active registry and its chunks before activating the target. Repeated activation of an active version returns a duplicate response.
+
+Recovery requires the original file (matching SHA-256), FAILED ingestion and DRAFT publication status. A conditional SQL update claims a new attempt and increments the retry count. Completion requires matching attempt ownership and an unexpired deadline. The scheduler expires abandoned attempts and removes obsolete or failed draft chunks; it does not automatically re-upload files or regenerate embeddings.
+
+| Recovery setting | Default |
+|---|---|
+| `app.document.recovery.max-retries` | 3 |
+| `app.document.recovery.processing-timeout-minutes` | 10 |
+| `app.document.recovery.scan-interval-ms` | 60000 |
+
+**Configuration correction needed:** the supplied YAML places these properties under `app.ai.document.recovery`, but the properties bean and scheduler read `app.document.recovery`. Defaults currently match; move the document block directly under `app` to make overrides effective.
+
+### End-to-end file ingestion example
+
+```bash
+printf '%s\n' 'Verify available balance, earmarked amounts and transaction fees before retrying a failed payment.' > policy.txt
+curl -sS "$BASE/ai/documents/preview" -F 'file=@policy.txt'
+
+curl -sS "$BASE/ai/documents/ingest" \
+  -F 'file=@policy.txt' \
+  -F 'request={"documentId":"POLICY001","category":"PAYMENTS","metadata":{"tenantId":"BANK001","country":"SG","department":"PRIVATE_WEALTH","version":1,"status":"DRAFT","classification":"INTERNAL"}};type=application/json'
+
+curl -sS "$BASE/ai/documents/activate" \
+  -H 'Content-Type: application/json' \
+  -d '{"tenantId":"BANK001","documentId":"POLICY001","version":1}'
+
+curl -sS "$BASE/ai/rag/advisor/ask" \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"What should I verify before retrying?","topK":3,"minSimilarity":0.3,"provider":"OLLAMA","filters":{"tenantId":"BANK001","category":"PAYMENTS"}}'
+```
+
+The ingestion service forces DRAFT regardless of the supplied metadata status. Submit a new version to change content. For a failed version only, retry with the exact original file:
+
+```bash
+curl -sS "$BASE/ai/documents/recover" \
+  -F 'file=@policy.txt' \
+  -F 'request={"tenantId":"BANK001","documentId":"POLICY001","version":1};type=application/json'
+```
+
+### Manual RAG versus advisor RAG
+
+| Aspect | Manual RAG | Advisor RAG |
+|---|---|---|
+| Endpoint | `/ai/rag/ask` | `/ai/rag/advisor/ask` |
+| Retrieval | Explicit service call | QuestionAnswerAdvisor |
+| ACTIVE filter | Enforced | Enforced |
+| Empty retrieval | Skips generation | Checks sources after model call |
+| Sources | Search results | Advisor response context |
+
+### Suggested verification scenarios
+
+- Upload a document, repeat the identical upload, then change its content without increasing the version.
+- Activate version 1, ingest and activate version 2, and verify version 1 is EXPIRED in both registry and vector metadata.
+- Submit concurrent activation requests and check that only one version remains active.
+- Simulate a failed ingestion, recover with the original file, and verify retry ownership and limits.
+- Compare manual and advisor RAG using identical filters and verify DRAFT/EXPIRED exclusion.
+
+```sql
+SELECT tenant_id, document_id, version, ingestion_status, document_status,
+       retry_count, chunk_count, processing_deadline
+FROM document_registry ORDER BY document_id, version;
+SELECT metadata->>'registryId', metadata->>'attemptId', metadata->>'status', COUNT(*)
+FROM vector_store GROUP BY 1, 2, 3;
+```
 
 ## PostgreSQL implementation
 
@@ -350,12 +449,10 @@ Run SQL via `docker exec -it banking-ai-postgres psql -U banking_user -d banking
 
 ## Design considerations and known limitations
 
-- Standard advisor RAG invokes the generative model before checking empty sources; retain manual RAG for strict no-generation-on-empty requirements.
-
 - Use the same embedding model and compatible configuration for ingestion and query. Changing the chat model does not require re-embedding; changing the embedding model generally does.
 - Use thresholds between 0 and 1 for pgvector search. The dedicated PgSearchRequest and RagRequest declare a 0–1 threshold range.
 - Metadata filters are caller-supplied search criteria, not authorization. Tenant isolation, authenticated permissions and database access controls are not implemented. Count, deletion and ingestion are not tenant-scoped.
-- UUIDs are derived from document ID alone; IDs must be globally unique. Tenant/version-aware IDs and document lifecycle enforcement are future work. ACTIVE status alone does not guarantee a single latest version.
+- Legacy JSON ingestion still derives UUIDs from document ID alone and bypasses the new lifecycle registry. Use the multipart lifecycle APIs for governed documents. ACTIVE-only retrieval alone is not a global guarantee of one active version across both ingestion paths.
 - Retrieved sources and prompt instructions do not guarantee factual grounding or valid citations. Post-generation validation is future work.
 - Chat memory is process-local, not tenant-isolated or durable. No production authentication or authorization is demonstrated.
 - The direct payment API uses configured investigation rules; required information should not be treated as verified missing data without checking supplied fields.
@@ -365,8 +462,8 @@ Run SQL via `docker exec -it banking-ai-postgres psql -U banking_user -d banking
 
 ## Roadmap
 
-Document ingestion and chunking (Day 7); authenticated access control; hybrid search and reranking; RAG evaluation and citation validation; tool calling and MCP; agent workflows with human approval; resilience, security and deployment.
+Database migrations; authenticated access control; durable original-file storage and automatic retry orchestration; hybrid search and reranking; RAG evaluation and citation validation; tool calling and MCP; agent workflows with human approval; resilience, security and deployment.
 
 ## Verification status
 
-PostgreSQL/pgvector configuration, metadata filtering, manual RAG, AdvisorRagService, AdvisorRagController and the vector-store advisor Maven dependency are present in the latest source archive (Archive(4).zip). The README reflects static source inspection; an independent build and runtime test were not performed during documentation generation.
+The updated README reflects the source in demo(3).zip, including advisor RAG, file ingestion, version activation and recovery. The README reflects static source inspection; an independent build and runtime test were not performed during documentation generation.
